@@ -1769,7 +1769,8 @@ class DerivFeed {
     // tick subscription is enough; do not redownload candle pages on every
     // symbol/timeframe open. Stale or empty caches get one small refresh.
     const cacheAge = this.store.savedAt ? Date.now() - this.store.savedAt : Infinity;
-    if (this.store.hasAny() && cacheAge >= 0 && cacheAge < 30 * 60 * 1000) return;
+    const hasFullMinuteHistory = (this.store.m1 || []).length >= HISTORY_CANDLE_LIMIT;
+    if (this.store.hasAny() && hasFullMinuteHistory && cacheAge >= 0 && cacheAge < 30 * 60 * 1000) return;
     const [m1, h1, d1, ticks] = await Promise.all([
       fetchLayer(code, 60, HISTORY_PAGES, sock),
      fetchLayer(code, 3600, HISTORY_PAGES, sock),
