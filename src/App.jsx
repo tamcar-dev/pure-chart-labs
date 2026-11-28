@@ -175,7 +175,7 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
   }, [workspaceReplay])
 
   useEffect(() => {
-    if (bars.length && onReplayDataRange) onReplayDataRange(panel.id, bars[0].time, bars.at(-1).time)
+    if (bars.length && onReplayDataRange) onReplayDataRange(panel.id, bars[0].time + panel.tf, bars.at(-1).time + panel.tf)
   }, [bars, panel.id, onReplayDataRange])
 
   useEffect(() => {
@@ -196,7 +196,7 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
 
   const displayedBars = useMemo(() => {
     if (workspaceReplay?.mode === 'REPLAY' && Number.isFinite(workspaceReplay.cursor)) {
-      return bars.filter((bar) => bar.time <= workspaceReplay.cursor)
+      return bars.filter((bar) => bar.time + panel.tf <= workspaceReplay.cursor)
     }
     return mode === 'REPLAY' ? bars.slice(0, replayIndex) : bars
   }, [bars, mode, replayIndex, workspaceReplay])
@@ -234,7 +234,7 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
   const startReplayAtPoint=(index)=>{
     if (workspaceReplay) {
       const safe = Math.max(0, Math.min(barsRef.current.length - 1, Math.round(index)))
-      onWorkspaceReplayStartAt?.(barsRef.current[safe]?.time)
+      onWorkspaceReplayStartAt?.((barsRef.current[safe]?.time ?? 0) + panel.tf)
       return
     }
     startReplayAt(index)
@@ -413,7 +413,7 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
       <button className="tiny-btn" onClick={stepBack} disabled={replayCount<=1} title="Previous candle">−1</button>
       <button className="tiny-btn replay-play" onClick={()=>workspaceReplay ? onWorkspaceReplayTogglePlay?.() : setIsPlaying((playing)=>!playing)} disabled={replayCount>=bars.length} aria-label={replayPlaying?'Pause replay':'Play replay'}>{replayPlaying?'Pause':'Play'}</button>
       <button className="tiny-btn" onClick={step} disabled={replayCount>=bars.length} title="Next candle">+1</button>
-      <input type="range" min="1" max={Math.max(1, workspaceReplay ? bars.length : bars.length)} value={Math.max(1,Math.min(replayCount,bars.length))} onChange={(e)=>workspaceReplay ? onWorkspaceReplayStartAt?.(bars[Math.max(0, Number(e.target.value)-1)]?.time) : (setIsPlaying(false),setReplayIndex(Number(e.target.value)))} aria-label="Replay candle position" />
+      <input type="range" min="1" max={Math.max(1, workspaceReplay ? bars.length : bars.length)} value={Math.max(1,Math.min(replayCount,bars.length))} onChange={(e)=>workspaceReplay ? onWorkspaceReplayStartAt?.((bars[Math.max(0, Number(e.target.value)-1)]?.time ?? 0) + panel.tf) : (setIsPlaying(false),setReplayIndex(Number(e.target.value)))} aria-label="Replay candle position" />
       <span className="replay-count">{replayCount.toLocaleString()} / {bars.length.toLocaleString()}</span>
       <button className="tiny-btn" onClick={exit} title="Exit replay">Exit</button>
     </div>}
