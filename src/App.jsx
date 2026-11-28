@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import ChartCanvas from './ChartCanvas'
 import { connectDeriv, fetchActiveSymbols, MARKET_FALLBACKS, CANDLE_HISTORY_LIMIT } from './deriv'
 import { loadCandles, saveCandles } from './db'
@@ -46,7 +46,7 @@ function writeDrawings(key, items) {
   catch (e) { console.warn('Drawing save failed', e); return false }
 }
 
-function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onActivate, onDrawingCreated }) {
+function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onActivate, onDrawingCreated, workspaceReplay, onWorkspaceReplayBegin, onWorkspaceReplayStartAt, onWorkspaceReplayStartDate, onWorkspaceReplayRecent, onWorkspaceReplayStep, onWorkspaceReplayStepBack, onWorkspaceReplayTogglePlay, onWorkspaceReplayExit, onReplayDataRange }) {
   const canvasRef = useRef(null)
   const timeframeStripRef = useRef(null)
   const barsRef = useRef([])
@@ -169,6 +169,16 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
   useEffect(() => { modeRef.current = mode }, [mode])
 
   useEffect(() => {
+    if (!workspaceReplay) return
+    setMode(workspaceReplay.mode)
+    setIsPlaying(workspaceReplay.isPlaying)
+  }, [workspaceReplay])
+
+  useEffect(() => {
+    if (bars.length && onReplayDataRange) onReplayDataRange(panel.id, bars[0].time, bars.at(-1).time)
+  }, [bars, panel.id, onReplayDataRange])
+
+  useEffect(() => {
     timeframeStripRef.current?.querySelector('.selected')?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
   }, [panel.tf])
 
@@ -184,14 +194,16 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
     if (mode === 'REPLAY' && replayIndex >= bars.length) setIsPlaying(false)
   }, [mode, replayIndex, bars.length])
 
-  const displayedBars = useMemo(
-    () => mode === 'REPLAY' ? bars.slice(0, replayIndex) : bars,
-    [bars, mode, replayIndex]
-  )
+  const displayedBars = useMemo(() => {
+    if (workspaceReplay?.mode === 'REPLAY' && Number.isFinite(workspaceReplay.cursor)) {
+      return bars.filter((bar) => bar.time <= workspaceReplay.cursor)
+    }
+    return mode === 'REPLAY' ? bars.slice(0, replayIndex) : bars
+  }, [bars, mode, replayIndex, workspaceReplay])
   const canvasCandles = useMemo(() => displayedBars.map((bar) => ({
     timestamp: bar.time * 1000, open: bar.open, high: bar.high, low: bar.low, close: bar.close
   })), [displayedBars])
-  const visibleFormingIndex = mode === 'REPLAY' ? -1 : Math.min(formingIndex, canvasCandles.length - 1)
+  const visibleFormingIndex = (workspaceReplay?.mode === 'REPLAY' || mode === 'REPLAY') ? -1 : Math.min(formingIndex, canvasCandles.length - 1)
   const canvasDrawings = useMemo(() => view.history.present.map((drawing) => ({
     id: drawing.id,
     type: drawing.type === 'position' ? `${drawing.direction}_position` : drawing.type === 'trend' ? 'trendline' : drawing.type === 'rectangle' ? 'rectangle' : drawing.type,
@@ -203,6 +215,10 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
 
   const beginReplaySelection=()=>{
     if (!barsRef.current.length) return
+    if (workspaceReplay) {
+      onWorkspaceReplayBegin?.()
+      return
+    }
     setReplayStartInput('')
     setIsPlaying(false)
     setMode('SELECT')
@@ -215,8 +231,20 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
     setIsPlaying(false)
     setMode('REPLAY')
   }
-  const startReplayFromRecent=()=>startReplayAt(Math.max(0, barsRef.current.length - 101))
+  const startReplayAtPoint=(index)=>{
+    if (workspaceReplay) {
+      const safe = Math.max(0, Math.min(barsRef.current.length - 1, Math.round(index)))
+      onWorkspaceReplayStartAt?.(barsRef.current[safe]?.time)
+      return
+    }
+    startReplayAt(index)
+  }
+  const startReplayFromRecent=()=>workspaceReplay ? onWorkspaceReplayRecent?.() : startReplayAt(Math.max(0, barsRef.current.length - 101))
   const startReplayFromDate=()=>{
+    if (workspaceReplay) {
+      onWorkspaceReplayStartDate?.(workspaceReplay.startInput)
+      return
+    }
     const time = Date.parse(replayStartInput)
     if (!Number.isFinite(time) || !barsRef.current.length) return
     const seconds = time / 1000
@@ -224,9 +252,12 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
     if (index < 0) index = barsRef.current.length - 1
     startReplayAt(index)
   }
-  const step=()=>setReplayIndex((index) => Math.min(index + 1, barsRef.current.length))
-  const stepBack=()=>setReplayIndex((index) => Math.max(1, index - 1))
-  const exit=()=>{ setIsPlaying(false); setMode('LIVE'); setReplayIndex(0); canvasRef.current?.goToLatest() }
+  const step=()=>workspaceReplay ? onWorkspaceReplayStep?.() : setReplayIndex((index) => Math.min(index + 1, barsRef.current.length))
+  const stepBack=()=>workspaceReplay ? onWorkspaceReplayStepBack?.() : setReplayIndex((index) => Math.max(1, index - 1))
+  const exit=()=>workspaceReplay ? onWorkspaceReplayExit?.() : (()=>{ setIsPlaying(false); setMode('LIVE'); setReplayIndex(0); canvasRef.current?.goToLatest() })()
+  const replayMode = workspaceReplay?.mode || mode
+  const replayPlaying = workspaceReplay?.isPlaying ?? isPlaying
+  const replayCount = workspaceReplay ? displayedBars.length : replayIndex
   const undoDrawing = () => updateView((v) => ({ history: undo(v.history), selectedId: null }))
   const redoDrawing = () => updateView((v) => ({ history: redo(v.history), selectedId: null }))
   const clearDrawings = () => updateView((v) => ({ history: commit(v.history, []), selectedId: null }))
@@ -339,7 +370,7 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
     }) } }))
   }
 
-  const headerPrice = mode === 'REPLAY' ? displayedBars.at(-1)?.close ?? null : price
+  const headerPrice = replayMode === 'REPLAY' ? displayedBars.at(-1)?.close ?? null : price
 
   return <article className={`chart-card ${activePanel ? 'is-active' : ''}`} onPointerDownCapture={() => onActivate(panel.id)} onFocusCapture={() => onActivate(panel.id)}>
     <div className="chart-card-head">
@@ -362,28 +393,28 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
         {TIMEFRAMES.map(([name,seconds])=><button type="button" key={seconds} className={`timeframe-btn ${panel.tf===seconds?'selected':''}`} aria-pressed={panel.tf===seconds} onClick={()=>onChange({...panel,tf:seconds})}>{name}</button>)}
       </div>
       <div className="chart-actions">
-        {mode==='LIVE'&&<button className="tiny-btn replay-launch" onClick={beginReplaySelection} disabled={!bars.length} title="Choose a historical replay start point">Replay</button>}
+        {replayMode==='LIVE'&&<button className="tiny-btn replay-launch" onClick={beginReplaySelection} disabled={!bars.length} title="Choose a historical replay start point">Replay</button>}
         <button className="tiny-btn" onClick={undoDrawing} title="Undo (Ctrl+Z)" aria-label="Undo drawing" disabled={!canUndo}>↶</button>
         <button className="tiny-btn" onClick={redoDrawing} title="Redo (Ctrl+Shift+Z)" aria-label="Redo drawing" disabled={!canRedo}>↷</button>
         <button className="tiny-btn danger" onClick={clearDrawings} title="Clear drawings" disabled={!hasDrawings}>Clear</button>
         <button className="tiny-btn danger" onClick={()=>onRemove(panel.id)} title="Remove chart" aria-label="Remove chart">×</button>
       </div>
     </div>
-    {mode==='SELECT'&&<div className="replay-setup" aria-label="Replay start selection">
+    {replayMode==='SELECT'&&activePanel&&<div className="replay-setup" aria-label="Replay start selection">
       <span className="replay-tag">SELECT START</span>
       <span className="replay-setup-hint">Click a candle or choose date/time</span>
-      <input type="datetime-local" aria-label="Replay start date and time" value={replayStartInput} onChange={(e)=>setReplayStartInput(e.target.value)} />
-      <button className="tiny-btn" onClick={startReplayFromDate} disabled={!replayStartInput}>Start from date</button>
+      <input type="datetime-local" aria-label="Replay start date and time" value={workspaceReplay?.startInput ?? replayStartInput} onChange={(e)=>workspaceReplay ? onWorkspaceReplayStartDate?.(e.target.value, true) : setReplayStartInput(e.target.value)} />
+      <button className="tiny-btn" onClick={startReplayFromDate} disabled={workspaceReplay ? !workspaceReplay.startInput : !replayStartInput}>Start from date</button>
       <button className="tiny-btn" onClick={startReplayFromRecent}>Start 100 bars back</button>
-      <button className="tiny-btn" onClick={()=>setMode('LIVE')} title="Cancel replay start selection">Cancel</button>
+      <button className="tiny-btn" onClick={()=>workspaceReplay ? onWorkspaceReplayExit?.() : setMode('LIVE')} title="Cancel replay start selection">Cancel</button>
     </div>}
-    {mode==='REPLAY'&&<div className="replay-bar" aria-label="Replay controls">
+    {replayMode==='REPLAY'&&activePanel&&<div className="replay-bar" aria-label="Replay controls">
       <span className="replay-tag">REPLAY</span>
-      <button className="tiny-btn" onClick={stepBack} disabled={replayIndex<=1} title="Previous candle">−1</button>
-      <button className="tiny-btn replay-play" onClick={()=>setIsPlaying((playing)=>!playing)} disabled={replayIndex>=bars.length} aria-label={isPlaying?'Pause replay':'Play replay'}>{isPlaying?'Pause':'Play'}</button>
-      <button className="tiny-btn" onClick={step} disabled={replayIndex>=bars.length} title="Next candle">+1</button>
-      <input type="range" min="1" max={Math.max(1,bars.length)} value={Math.max(1,Math.min(replayIndex,bars.length))} onChange={(e)=>{setIsPlaying(false);setReplayIndex(Number(e.target.value))}} aria-label="Replay candle position" />
-      <span className="replay-count">{replayIndex.toLocaleString()} / {bars.length.toLocaleString()}</span>
+      <button className="tiny-btn" onClick={stepBack} disabled={replayCount<=1} title="Previous candle">−1</button>
+      <button className="tiny-btn replay-play" onClick={()=>workspaceReplay ? onWorkspaceReplayTogglePlay?.() : setIsPlaying((playing)=>!playing)} disabled={replayCount>=bars.length} aria-label={replayPlaying?'Pause replay':'Play replay'}>{replayPlaying?'Pause':'Play'}</button>
+      <button className="tiny-btn" onClick={step} disabled={replayCount>=bars.length} title="Next candle">+1</button>
+      <input type="range" min="1" max={Math.max(1, workspaceReplay ? bars.length : bars.length)} value={Math.max(1,Math.min(replayCount,bars.length))} onChange={(e)=>workspaceReplay ? onWorkspaceReplayStartAt?.(bars[Math.max(0, Number(e.target.value)-1)]?.time) : (setIsPlaying(false),setReplayIndex(Number(e.target.value)))} aria-label="Replay candle position" />
+      <span className="replay-count">{replayCount.toLocaleString()} / {bars.length.toLocaleString()}</span>
       <button className="tiny-btn" onClick={exit} title="Exit replay">Exit</button>
     </div>}
     <div className={`chart-wrap ${tool?'tool-active':''}`}>
@@ -398,8 +429,8 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
         formingIndex={visibleFormingIndex}
         emptyMessage={!loaded ? 'Loading candles…' : status !== 'connected' ? 'No cached history. Check connection or import a CSV.' : 'Waiting for Deriv market data…'}
         activeTool={activeTool}
-        replaySelecting={mode === 'SELECT'}
-        onSelectReplayPoint={startReplayAt}
+        replaySelecting={replayMode === 'SELECT'}
+        onSelectReplayPoint={startReplayAtPoint}
         drawings={canvasDrawings}
         onAddDrawing={addCanvasDrawing}
         onRemoveLastDrawing={() => updateView((v) => ({ history: commit(v.history, v.history.present.slice(0,-1)), selectedId: null }))}
@@ -415,7 +446,7 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
         onSelectDrawing={(id) => updateView(() => ({ selectedId: id }))}
       />
     </div>
-    <div className="chart-card-foot"><span>{label} · {timeframe} · {mode}</span><span>{bars.length.toLocaleString()} bars</span></div>
+    <div className="chart-card-foot"><span>{label} · {timeframe} · {replayMode}</span><span>{bars.length.toLocaleString()} bars</span></div>
   </article>
 }
 
@@ -425,6 +456,9 @@ export default function App(){
   const [activePanelId,setActivePanelId]=useState(null)
   const [tool,setTool]=useState(null),[marketStatus,setMarketStatus]=useState('Loading markets…')
   const [csvMessage,setCsvMessage]=useState('')
+  const [workspaceReplay,setWorkspaceReplay]=useState({ mode: 'LIVE', cursor: null, isPlaying: false, startInput: '' })
+  const replayRangesRef=useRef(new Map())
+  const [replayRangeVersion,setReplayRangeVersion]=useState(0)
   const fileRef=useRef(null)
   useEffect(()=>{ savePanels(getBrowserStorage(), panels) },[panels])
   const activePanel=panels.find((panel)=>panel.id===activePanelId)||panels[0]
@@ -437,6 +471,56 @@ export default function App(){
       .catch(()=>{if(alive)setMarketStatus('Using built-in market list')})
     return()=>{alive=false}
   },[])
+  const driverSeconds = Math.min(...panels.map((panel) => panel.tf))
+  const replayMaxTime = Math.max(...replayRangesRef.current.values(), 0)
+  useEffect(() => {
+    if (workspaceReplay.mode !== 'REPLAY' || !workspaceReplay.isPlaying) return
+    const timer = window.setInterval(() => {
+      setWorkspaceReplay((current) => {
+        if (current.mode !== 'REPLAY' || !current.isPlaying) return current
+        const next = (current.cursor ?? 0) + driverSeconds
+        if (replayMaxTime && next >= replayMaxTime) return { ...current, cursor: replayMaxTime, isPlaying: false }
+        return { ...current, cursor: next }
+      })
+    }, 500)
+    return () => window.clearInterval(timer)
+  }, [workspaceReplay.mode, workspaceReplay.isPlaying, driverSeconds, replayMaxTime])
+  const updateReplayRange = useCallback((panelId, _min, max) => {
+    if (Number.isFinite(max)) {
+      const previous = replayRangesRef.current.get(panelId)
+      replayRangesRef.current.set(panelId, max)
+      if (previous !== max) setReplayRangeVersion((version) => version + 1)
+    }
+  }, [])
+  const beginWorkspaceReplay = useCallback(() => {
+    setWorkspaceReplay({ mode: 'SELECT', cursor: null, isPlaying: false, startInput: '' })
+  }, [])
+  const startWorkspaceReplayAt = useCallback((time) => {
+    if (Number.isFinite(time)) setWorkspaceReplay((current) => ({ ...current, mode: 'REPLAY', cursor: time, isPlaying: false }))
+  }, [])
+  const startWorkspaceReplayDate = useCallback((value, editing = false) => {
+    if (editing) setWorkspaceReplay((current) => ({ ...current, startInput: value }))
+    else {
+      const time = Date.parse(value)
+      if (Number.isFinite(time)) startWorkspaceReplayAt(time / 1000)
+    }
+  }, [startWorkspaceReplayAt])
+  const startWorkspaceReplayRecent = useCallback(() => {
+    const max = Math.max(...replayRangesRef.current.values(), 0)
+    if (max) startWorkspaceReplayAt(max - driverSeconds * 100)
+  }, [driverSeconds, startWorkspaceReplayAt])
+  const stepWorkspaceReplay = useCallback(() => {
+    setWorkspaceReplay((current) => ({ ...current, cursor: Math.min((current.cursor ?? 0) + driverSeconds, replayMaxTime || Infinity), isPlaying: false }))
+  }, [driverSeconds, replayMaxTime])
+  const stepBackWorkspaceReplay = useCallback(() => {
+    setWorkspaceReplay((current) => ({ ...current, cursor: Math.max(0, (current.cursor ?? 0) - driverSeconds), isPlaying: false }))
+  }, [driverSeconds])
+  const toggleWorkspaceReplay = useCallback(() => {
+    setWorkspaceReplay((current) => ({ ...current, isPlaying: !current.isPlaying }))
+  }, [])
+  const exitWorkspaceReplay = useCallback(() => {
+    setWorkspaceReplay({ mode: 'LIVE', cursor: null, isPlaying: false, startInput: '' })
+  }, [])
   const addChart=()=>{const next=makePanel(activePanel?.symbol||'R_75');setPanels((p)=>[...p,next]);setActivePanelId(next.id)}
   const updatePanel=(next)=>setPanels((p)=>p.map((x)=>x.id===next.id?next:x))
   const importCSV=async (e)=>{
@@ -472,7 +556,7 @@ export default function App(){
       {csvMessage&&<span className="csv-message">{csvMessage}</span>}
     </div>
     <section className={`workspace chart-grid count-${Math.min(panels.length,4)}`}>
-      {panels.map((panel)=><ChartPanel key={panel.id} panel={panel} markets={markets} onChange={updatePanel} onRemove={(id)=>setPanels((p)=>p.length>1?p.filter((x)=>x.id!==id):p)} tool={panel.id===activePanel?.id?tool:null} activePanel={panel.id===activePanel?.id} onActivate={setActivePanelId} onDrawingCreated={()=>setTool(null)}/>) }
+      {panels.map((panel)=><ChartPanel key={panel.id} panel={panel} markets={markets} onChange={updatePanel} onRemove={(id)=>setPanels((p)=>p.length>1?p.filter((x)=>x.id!==id):p)} tool={panel.id===activePanel?.id?tool:null} activePanel={panel.id===activePanel?.id} onActivate={setActivePanelId} onDrawingCreated={()=>setTool(null)} workspaceReplay={workspaceReplay} onWorkspaceReplayBegin={beginWorkspaceReplay} onWorkspaceReplayStartAt={startWorkspaceReplayAt} onWorkspaceReplayStartDate={startWorkspaceReplayDate} onWorkspaceReplayRecent={startWorkspaceReplayRecent} onWorkspaceReplayStep={stepWorkspaceReplay} onWorkspaceReplayStepBack={stepBackWorkspaceReplay} onWorkspaceReplayTogglePlay={toggleWorkspaceReplay} onWorkspaceReplayExit={exitWorkspaceReplay} onReplayDataRange={updateReplayRange}/>) }
     </section>
     <footer className="bottom"><span>PURE CHART LABS · RESEARCH WORKSPACE</span><span>Public market data only · No trade execution · CSV and cached history stay in this browser</span></footer>
   </main>

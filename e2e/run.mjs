@@ -126,6 +126,24 @@ await test('replay can start from a clicked candle', async () => {
   expect(Number((await card().locator('.replay-count').innerText()).split('/')[0].replaceAll(',', '').trim()) > 1, 'clicked replay start was not applied')
 })
 
+await test('workspace replay stays synchronized across 15m and 1H panels', async () => {
+  await fresh()
+  await page.locator('.topbar .navbtn').first().click()
+  await page.waitForFunction(() => document.querySelectorAll('.chart-card').length === 2)
+  await timeframe('15m', 0).click()
+  await timeframe('1H', 1).click()
+  await page.waitForFunction(() => Number(document.querySelectorAll('.canvas-chart')[1]?.dataset.candleCount || 0) >= 200)
+  await card(1).locator('.replay-launch').click()
+  await card(1).locator('button', { hasText: 'Start 100 bars back' }).click()
+  const firstCount = () => card(0).locator('.canvas-chart').getAttribute('data-candle-count').then((text) => Number(text))
+  const secondCount = () => card(1).locator('.replay-count').innerText().then((text) => Number(text.split('/')[0].replaceAll(',', '').trim()))
+  const firstInitial = await firstCount()
+  const secondInitial = await secondCount()
+  for (let i = 0; i < 4; i++) await card(1).locator('button[title="Next candle"]').click()
+  expect(await firstCount() >= firstInitial + 4, '15m panel did not advance on the shared replay clock')
+  expect(await secondCount() >= secondInitial + 1, '1H panel did not advance on the shared replay clock')
+})
+
 await test('drawing tools apply only to the active chart', async () => {
   await fresh()
   await page.locator('.topbar .navbtn').first().click()
