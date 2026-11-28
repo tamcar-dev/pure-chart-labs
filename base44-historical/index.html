@@ -1669,16 +1669,19 @@ function ticksToCandles(ticks, granularitySec) {
 
 // Fetch up to `pages` × 1000 candles of one granularity, paginating back from
 // 'latest' (dedup + sort). Fills the local history store layers.
+const HISTORY_PAGE_SIZE = 1000;
+const HISTORY_CANDLE_LIMIT = 10000;
+const HISTORY_PAGES = Math.ceil(HISTORY_CANDLE_LIMIT / HISTORY_PAGE_SIZE);
 async function fetchLayer(code, granularity, pages, socket) {
   let all = [];
   for (let page = 0; page < pages; page++) {
     const end = all.length ? String(Math.floor(all[0].timestamp / 1000) - 1) : 'latest';
-    const arr = await fetchCandlesPage(code, granularity, end, 1000, socket);
+    const arr = await fetchCandlesPage(code, granularity, end, HISTORY_PAGE_SIZE, socket);
     if (!arr || !arr.length) break;
     const byTs = new Map(all.map((c) => [c.timestamp, c]));
     for (const c of arr) byTs.set(c.timestamp, c);
     all = [...byTs.values()].sort((a, b) => a.timestamp - b.timestamp);
-    if (arr.length < 1000) break; // exchange history exhausted
+    if (arr.length < HISTORY_PAGE_SIZE) break; // exchange history exhausted
   }
   return all;
 }
@@ -1768,9 +1771,9 @@ class DerivFeed {
     const cacheAge = this.store.savedAt ? Date.now() - this.store.savedAt : Infinity;
     if (this.store.hasAny() && cacheAge >= 0 && cacheAge < 30 * 60 * 1000) return;
     const [m1, h1, d1, ticks] = await Promise.all([
-      fetchLayer(code, 60, 1, sock),
-     fetchLayer(code, 3600, 1, sock),
-     fetchLayer(code, 86400, 1, sock),
+      fetchLayer(code, 60, HISTORY_PAGES, sock),
+     fetchLayer(code, 3600, HISTORY_PAGES, sock),
+     fetchLayer(code, 86400, HISTORY_PAGES, sock),
       (async () => { try { return await fetchTickHistory(code, 1000, sock); } catch { return []; } })(),
     ]);
     if (generation !== this.generation) return;
@@ -1833,9 +1836,9 @@ class DerivFeed {
       const sock = this.socket;
       const safe = (promise) => promise.catch(() => []);
       const [m1, h1, d1, ticks] = await Promise.all([
-        safe(fetchLayer(code, 60, 1, sock)),
-        safe(fetchLayer(code, 3600, 1, sock)),
-        safe(fetchLayer(code, 86400, 1, sock)),
+        safe(fetchLayer(code, 60, HISTORY_PAGES, sock)),
+        safe(fetchLayer(code, 3600, HISTORY_PAGES, sock)),
+        safe(fetchLayer(code, 86400, HISTORY_PAGES, sock)),
         safe(fetchTickHistory(code, 1000, sock)),
       ]);
       if (generation !== this.generation) return;
