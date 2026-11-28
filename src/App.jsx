@@ -4,7 +4,7 @@ import { connectDeriv, fetchActiveSymbols, MARKET_FALLBACKS, CANDLE_HISTORY_LIMI
 import { loadCandles, saveCandles } from './db'
 import { parseCandleCSV } from './csv'
 import { getBrowserStorage, loadPanels, savePanels } from './panels'
-import { commit, createHistory, drawingsStorageKey, parseStoredDrawings, redo, undo } from './drawings'
+import { calculatePositionMetrics, commit, createHistory, drawingsStorageKey, parseStoredDrawings, redo, undo } from './drawings'
 
 const TIMEFRAMES = [
   ['1m',60],['2m',120],['5m',300],['10m',600],['15m',900],['30m',1800],
@@ -235,6 +235,7 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
         id: drawing.id,
         type: 'position',
         direction: drawing.type === 'long_position' ? 'long' : 'short',
+        ratioLock: false,
         a: { time: entry.timestamp / 1000, price: entry.price },
         b: { time: targetTime, price: stop.price },
         c: { time: targetTime, price: target.price },
@@ -268,11 +269,34 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
       if (d.id !== id) return d
       if (d.type === 'position') {
         if (pointIndex === 0) return { ...d, a: converted }
+        const current = calculatePositionMetrics(d.direction, d.a.price, d.b.price, d.c.price)
+        if (d.ratioLock && current.valid) {
+          if (pointIndex === 1) {
+            const risk = Math.abs(d.a.price - converted.price)
+            const reward = risk * current.ratio
+            const targetPrice = d.direction === 'long' ? d.a.price + reward : d.a.price - reward
+            return { ...d, b: converted, c: { ...d.c, time: converted.time, price: targetPrice } }
+          }
+          if (pointIndex === 2) {
+            const reward = Math.abs(converted.price - d.a.price)
+            const risk = reward / current.ratio
+            const stopPrice = d.direction === 'long' ? d.a.price - risk : d.a.price + risk
+            return { ...d, b: { ...d.b, time: converted.time, price: stopPrice }, c: converted }
+          }
+        }
         if (pointIndex === 1) return { ...d, b: converted, c: { ...d.c, time: converted.time } }
         if (pointIndex === 2) return { ...d, b: { ...d.b, time: converted.time }, c: converted }
       }
       return pointIndex === 0 ? { ...d, a: converted } : { ...d, b: converted }
     }) } }))
+  }
+
+  function togglePositionRatioLock(id) {
+    updateView((v) => ({ history: commit(v.history, v.history.present.map((d) => {
+      if (d.id !== id || d.type !== 'position') return d
+      const metrics = calculatePositionMetrics(d.direction, d.a.price, d.b.price, d.c.price)
+      return metrics.valid ? { ...d, ratioLock: !d.ratioLock } : d
+    })) }))
   }
 
   function moveDrawing(id, deltaMs, deltaPrice) {
@@ -311,6 +335,10 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
       <span className={`mini-status ${status==='connected'?'ok':''}`} aria-label={`Connection ${status}`}>{status.toUpperCase()}</span>
       <span className="head-price" title={mode === 'REPLAY' ? 'Replay candle close' : 'Latest price'}>{headerPrice==null?'—':headerPrice.toLocaleString(undefined,{minimumFractionDigits:priceDecimals??0,maximumFractionDigits:priceDecimals??5})}</span>
       <button className="tiny-btn" onClick={()=>canvasRef.current?.goToLatest()} title="Go to latest candle">Latest</button>
+      {view.selectedId && (() => {
+        const selected = view.history.present.find((drawing) => drawing.id === view.selectedId)
+        return selected?.type === 'position' ? <button className={`tiny-btn ${selected.ratioLock ? 'selected' : ''}`} onClick={()=>togglePositionRatioLock(selected.id)} title="Lock or unlock the current risk/reward ratio">{selected.ratioLock ? 'R:R locked' : 'Lock R:R'}</button> : null
+      })()}
     </div>
     <div className="chart-control-row">
       <div ref={timeframeStripRef} className="chart-timeframes" role="group" aria-label={`Timeframe for ${label}`}>

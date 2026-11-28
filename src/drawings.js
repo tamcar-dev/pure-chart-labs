@@ -28,6 +28,23 @@ export function calculatePositionMetrics(direction, entryPrice, stopPrice, targe
   return { risk, reward, ratio: risk > 0 ? reward / risk : null, valid: risk > 0 && validSide }
 }
 
+export function calculatePositionStats(direction, entryPrice, stopPrice, targetPrice, tickSize = null) {
+  const metrics = calculatePositionMetrics(direction, entryPrice, stopPrice, targetPrice)
+  if (!metrics.valid) {
+    return { ...metrics, riskPercent: null, rewardPercent: null, riskTicks: null, rewardTicks: null }
+  }
+  const riskPercent = Math.abs(metrics.risk / entryPrice) * 100
+  const rewardPercent = Math.abs(metrics.reward / entryPrice) * 100
+  const validTickSize = Number.isFinite(tickSize) && tickSize > 0 ? tickSize : null
+  return {
+    ...metrics,
+    riskPercent,
+    rewardPercent,
+    riskTicks: validTickSize ? metrics.risk / validTickSize : null,
+    rewardTicks: validTickSize ? metrics.reward / validTickSize : null,
+  }
+}
+
 export function drawingsStorageKey(panelId, symbol) {
   return `pcl-drawings:v3:${panelId}:${symbol}`
 }
@@ -52,7 +69,7 @@ export function parseStoredDrawings(raw) {
       const b = makePoint(d.b?.time, d.b?.price)
       const c = makePoint(d.c?.time, d.c?.price)
       if (!b || !c) continue
-      out.push({ id: d.id, type, direction: d.direction, a, b, c })
+      out.push({ id: d.id, type, direction: d.direction, ratioLock: d.ratioLock === true, a, b, c })
       continue
     }
     if (TOOL_POINTS[type] === 1) {

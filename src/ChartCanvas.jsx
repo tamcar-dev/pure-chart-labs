@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useImperativeHandle, forwardRef } from 'react
 import { getTimeframe } from './chartSupport/timeframe.js';
 import { formatPrice, formatTimestamp, formatTimeScale, guessDecimals } from './chartSupport/format.js';
 import { DRAW_TOOLS, FIB_LEVELS, DEFAULT_DRAW_COLOR, createDrawing } from './chartSupport/drawings.js';
-import { calculatePositionMetrics } from './drawings.js';
+import { calculatePositionStats } from './drawings.js';
 
 const MIN_PRICE_SCALE = 48;
 const MAX_PRICE_SCALE = 140;
@@ -1292,7 +1292,8 @@ const ChartCanvas = forwardRef(function ChartCanvas(
     const stopY = yOfPrice(stop.price, hi, lo);
     const targetY = yOfPrice(target.price, hi, lo);
     const direction = d.type === 'long_position' ? 'long' : 'short';
-    const metrics = calculatePositionMetrics(direction, entry.price, stop.price, target.price);
+    const tickSize = Number.isFinite(dec) ? 10 ** -dec : null;
+    const metrics = calculatePositionStats(direction, entry.price, stop.price, target.price, tickSize);
     const profit = '#26a69a';
     const risk = '#ef5350';
 
@@ -1322,7 +1323,13 @@ const ChartCanvas = forwardRef(function ChartCanvas(
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     const ratio = metrics.ratio == null ? '—' : `${metrics.ratio.toFixed(2)}:1`;
-    const summary = `${metrics.valid ? direction.toUpperCase() : 'CHECK LEVELS'} · R:R ${ratio} · Risk ${formatPrice(metrics.risk ?? 0, dec)} · Reward ${formatPrice(metrics.reward ?? 0, dec)}`;
+    const riskStats = metrics.valid
+      ? `Risk ${formatPrice(metrics.risk, dec)} (${metrics.riskPercent.toFixed(2)}%${metrics.riskTicks == null ? '' : ` · ${metrics.riskTicks.toFixed(1)} ticks`})`
+      : 'Risk —';
+    const rewardStats = metrics.valid
+      ? `Reward ${formatPrice(metrics.reward, dec)} (${metrics.rewardPercent.toFixed(2)}%${metrics.rewardTicks == null ? '' : ` · ${metrics.rewardTicks.toFixed(1)} ticks`})`
+      : 'Reward —';
+    const summary = `${metrics.valid ? direction.toUpperCase() : 'CHECK LEVELS'}${d.ratioLock ? ' · LOCKED' : ''} · R:R ${ratio} · ${riskStats} · ${rewardStats}`;
     const measuredWidth = ctx.measureText(summary).width + 10;
     const labelWidth = Math.min(Math.max(90, measuredWidth), Math.max(90, a.w - 12));
     const labelX = Math.max(4, Math.min(a.w - labelWidth - 4, right - labelWidth - 4));

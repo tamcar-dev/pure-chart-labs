@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   placePoint, createHistory, commit, undo, redo, parseStoredDrawings, pointFromPixel, toPixel,
-  hitTest, hitTestItems, drawingsStorageKey, makePoint, calculatePositionMetrics
+  hitTest, hitTestItems, drawingsStorageKey, makePoint, calculatePositionMetrics, calculatePositionStats
 } from '../src/drawings.js'
 
 // Linear fake scales: 1 px = 10 seconds on x, 1 px = 0.25 price units on y (price falls as y grows).
@@ -140,12 +140,29 @@ test('parseStoredDrawings validates and preserves Long/Short position levels', (
   assert.equal(parsed[1].direction, 'short')
 })
 
+test('parseStoredDrawings preserves the optional fixed R:R lock', () => {
+  const raw = JSON.stringify([
+    { id: 'locked', type: 'position', direction: 'long', ratioLock: true, a: { time: 1, price: 100 }, b: { time: 3, price: 95 }, c: { time: 3, price: 110 } },
+    { id: 'unlocked', type: 'position', direction: 'short', a: { time: 1, price: 100 }, b: { time: 3, price: 105 }, c: { time: 3, price: 90 } },
+  ])
+  const parsed = parseStoredDrawings(raw)
+  assert.equal(parsed[0].ratioLock, true)
+  assert.equal(parsed[1].ratioLock, false)
+})
+
 test('risk/reward metrics are price-distance based and handle invalid or zero risk', () => {
   assert.deepEqual(calculatePositionMetrics('long', 100, 95, 110), { risk: 5, reward: 10, ratio: 2, valid: true })
   assert.deepEqual(calculatePositionMetrics('short', 100, 105, 90), { risk: 5, reward: 10, ratio: 2, valid: true })
   assert.deepEqual(calculatePositionMetrics('long', 100, 105, 110), { risk: 5, reward: 10, ratio: 2, valid: false })
   assert.deepEqual(calculatePositionMetrics('long', 100, 100, 110), { risk: 0, reward: 10, ratio: null, valid: false })
   assert.deepEqual(calculatePositionMetrics('unknown', 100, 95, 110), { risk: null, reward: null, ratio: null, valid: false })
+})
+
+test('risk/reward stats include percentage and tick distances when a tick size is known', () => {
+  assert.deepEqual(calculatePositionStats('long', 100, 95, 110, 0.5), {
+    risk: 5, reward: 10, ratio: 2, valid: true,
+    riskPercent: 5, rewardPercent: 10, riskTicks: 10, rewardTicks: 20,
+  })
 })
 
 test('drawings storage key is shared across timeframes but isolated by panel and market', () => {
