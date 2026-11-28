@@ -99,6 +99,9 @@ await test('all timeframe choices are available as buttons and update the active
 await test('replay transport supports stepping, playback, and exit', async () => {
   await fresh()
   await card().locator('.replay-launch').click()
+  expect(await card().locator('.replay-setup').count() === 1, 'replay start selection did not open')
+  expect(await card().locator('input[aria-label="Replay start date and time"]').count() === 1, 'replay date/time selector is missing')
+  await card().locator('button', { hasText: 'Start 100 bars back' }).click()
   const count = card().locator('.replay-count')
   const initial = Number((await count.innerText()).split('/')[0].replaceAll(',', '').trim())
   await card().locator('button[title="Next candle"]').click()
@@ -111,6 +114,16 @@ await test('replay transport supports stepping, playback, and exit', async () =>
   expect(played > stepped, 'playback did not advance the replay')
   await card().locator('button[title="Exit replay"]').click()
   expect(await card().locator('.replay-bar').count() === 0, 'replay controls remained after exit')
+})
+
+await test('replay can start from a clicked candle', async () => {
+  await fresh()
+  await card().locator('.replay-launch').click()
+  const chart = card().locator('.canvas-chart')
+  const box = await chart.boundingBox()
+  await page.mouse.click(box.x + box.width * 0.35, box.y + box.height * 0.45)
+  expect(await card().locator('.replay-bar').count() === 1, 'clicking a candle did not start replay')
+  expect(Number((await card().locator('.replay-count').innerText()).split('/')[0].replaceAll(',', '').trim()) > 1, 'clicked replay start was not applied')
 })
 
 await test('drawing tools apply only to the active chart', async () => {

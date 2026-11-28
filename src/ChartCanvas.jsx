@@ -25,7 +25,7 @@ function niceStep(range, targetLines) {
 }
 
 const ChartCanvas = forwardRef(function ChartCanvas(
-  { candles, theme, symbol, timeframeLabel, decimals, gridVisible, formingIndex, emptyMessage, activeTool, drawings, onAddDrawing, onRemoveLastDrawing, onDeleteDrawing, onUndoDrawing, onRedoDrawing, onBeginDrawingEdit, onEndDrawingEdit, onUpdateDrawing, onMoveDrawing, onUpdateDrawingEdge, selectedId, onSelectDrawing },
+  { candles, theme, symbol, timeframeLabel, decimals, gridVisible, formingIndex, emptyMessage, activeTool, replaySelecting, onSelectReplayPoint, drawings, onAddDrawing, onRemoveLastDrawing, onDeleteDrawing, onUndoDrawing, onRedoDrawing, onBeginDrawingEdit, onEndDrawingEdit, onUpdateDrawing, onMoveDrawing, onUpdateDrawingEdge, selectedId, onSelectDrawing },
   ref
 ) {
   const canvasRef = useRef(null);
@@ -674,6 +674,12 @@ const ChartCanvas = forwardRef(function ChartCanvas(
       const ax = e.clientX - rectA.left;
       const ay = e.clientY - rectA.top;
       const ar = area();
+      if (replaySelecting) {
+        if (ax >= ar.x && ax <= ar.w && ay >= ar.y && ay <= ar.timeY && candlesRef.current.length) {
+          onSelectReplayPoint?.(Math.round(indexAtX(ax)));
+        }
+        return;
+      }
       if (ax > ar.w && ay <= ar.timeY) {
         const pr = visiblePriceRange();
         priceDragRef.current = {

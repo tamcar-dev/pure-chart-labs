@@ -412,6 +412,34 @@ button:disabled {
   flex-shrink: 0;
 }
 
+.replay-setup {
+  min-height: 37px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-bottom: 1px solid #333a25;
+  background: #171b12;
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+
+.replay-setup-hint {
+  color: #abb39e;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.replay-setup input[type="datetime-local"] {
+  min-width: 172px;
+  border: 1px solid #536044;
+  border-radius: 3px;
+  background: #10150f;
+  color: #d9e0d7;
+  padding: 4px 6px;
+  font-size: 9px;
+}
+
 .replay-tag {
   color: var(--amber);
   font: 8px ui-monospace, SFMono-Regular, Menlo, monospace;

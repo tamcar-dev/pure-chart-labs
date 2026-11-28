@@ -62,6 +62,7 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
   const [mode,setMode] = useState('LIVE')
   const [replayIndex,setReplayIndex] = useState(0)
   const [isPlaying,setIsPlaying] = useState(false)
+  const [replayStartInput,setReplayStartInput] = useState('')
   const [store,setStore] = useState(null)
   const editBaseRef = useRef(null)
 
@@ -200,12 +201,28 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
     hidden: drawing.hidden
   })), [view.history.present])
 
-  const replay=()=>{
+  const beginReplaySelection=()=>{
     if (!barsRef.current.length) return
-    const n = Math.max(1, barsRef.current.length - 100)
-    setReplayIndex(n)
+    setReplayStartInput('')
+    setIsPlaying(false)
+    setMode('SELECT')
+  }
+  const startReplayAt=(index)=>{
+    const last = barsRef.current.length - 1
+    if (last < 0) return
+    const safe = Math.max(0, Math.min(last, Math.round(index)))
+    setReplayIndex(safe + 1)
     setIsPlaying(false)
     setMode('REPLAY')
+  }
+  const startReplayFromRecent=()=>startReplayAt(Math.max(0, barsRef.current.length - 101))
+  const startReplayFromDate=()=>{
+    const time = Date.parse(replayStartInput)
+    if (!Number.isFinite(time) || !barsRef.current.length) return
+    const seconds = time / 1000
+    let index = barsRef.current.findIndex((bar) => bar.time >= seconds)
+    if (index < 0) index = barsRef.current.length - 1
+    startReplayAt(index)
   }
   const step=()=>setReplayIndex((index) => Math.min(index + 1, barsRef.current.length))
   const stepBack=()=>setReplayIndex((index) => Math.max(1, index - 1))
@@ -345,13 +362,21 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
         {TIMEFRAMES.map(([name,seconds])=><button type="button" key={seconds} className={`timeframe-btn ${panel.tf===seconds?'selected':''}`} aria-pressed={panel.tf===seconds} onClick={()=>onChange({...panel,tf:seconds})}>{name}</button>)}
       </div>
       <div className="chart-actions">
-        {mode==='LIVE'&&<button className="tiny-btn replay-launch" onClick={replay} disabled={!bars.length} title="Start replay from 100 candles before the latest">Replay</button>}
+        {mode==='LIVE'&&<button className="tiny-btn replay-launch" onClick={beginReplaySelection} disabled={!bars.length} title="Choose a historical replay start point">Replay</button>}
         <button className="tiny-btn" onClick={undoDrawing} title="Undo (Ctrl+Z)" aria-label="Undo drawing" disabled={!canUndo}>↶</button>
         <button className="tiny-btn" onClick={redoDrawing} title="Redo (Ctrl+Shift+Z)" aria-label="Redo drawing" disabled={!canRedo}>↷</button>
         <button className="tiny-btn danger" onClick={clearDrawings} title="Clear drawings" disabled={!hasDrawings}>Clear</button>
         <button className="tiny-btn danger" onClick={()=>onRemove(panel.id)} title="Remove chart" aria-label="Remove chart">×</button>
       </div>
     </div>
+    {mode==='SELECT'&&<div className="replay-setup" aria-label="Replay start selection">
+      <span className="replay-tag">SELECT START</span>
+      <span className="replay-setup-hint">Click a candle or choose date/time</span>
+      <input type="datetime-local" aria-label="Replay start date and time" value={replayStartInput} onChange={(e)=>setReplayStartInput(e.target.value)} />
+      <button className="tiny-btn" onClick={startReplayFromDate} disabled={!replayStartInput}>Start from date</button>
+      <button className="tiny-btn" onClick={startReplayFromRecent}>Start 100 bars back</button>
+      <button className="tiny-btn" onClick={()=>setMode('LIVE')} title="Cancel replay start selection">Cancel</button>
+    </div>}
     {mode==='REPLAY'&&<div className="replay-bar" aria-label="Replay controls">
       <span className="replay-tag">REPLAY</span>
       <button className="tiny-btn" onClick={stepBack} disabled={replayIndex<=1} title="Previous candle">−1</button>
@@ -373,6 +398,8 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
         formingIndex={visibleFormingIndex}
         emptyMessage={!loaded ? 'Loading candles…' : status !== 'connected' ? 'No cached history. Check connection or import a CSV.' : 'Waiting for Deriv market data…'}
         activeTool={activeTool}
+        replaySelecting={mode === 'SELECT'}
+        onSelectReplayPoint={startReplayAt}
         drawings={canvasDrawings}
         onAddDrawing={addCanvasDrawing}
         onRemoveLastDrawing={() => updateView((v) => ({ history: commit(v.history, v.history.present.slice(0,-1)), selectedId: null }))}
