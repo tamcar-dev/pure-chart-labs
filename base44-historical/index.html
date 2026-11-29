@@ -838,8 +838,8 @@ const DRAW_TOOLS = [
   { id: 'vertical',     label: 'Vertical Line',         points: 1, hint: 'Click to place at a time' },
   { id: 'horizontal',   label: 'Horizontal Line',       points: 1, hint: 'Click to place at a price' },
   { id: 'fibonacci',    label: 'Fibonacci Retracement', points: 2, hint: 'Drag between swing points' },
-  { id: 'long_position', label: 'Long Position',        points: 3, hint: 'Entry, stop, target' },
-  { id: 'short_position',label: 'Short Position',       points: 3, hint: 'Entry, stop, target' },
+  { id: 'long_position', label: 'Long Position',        points: 3, hint: 'Click to place · drag E / SL / TP' },
+  { id: 'short_position',label: 'Short Position',       points: 3, hint: 'Click to place · drag E / SL / TP' },
   { id: 'rectangle',  label: 'Rectangle',             points: 2, hint: 'Drag a box / tap two corners' },
   { id: 'text',       label: 'Text',                  points: 1, hint: 'Click to place a text note' },
 ];
@@ -2555,6 +2555,20 @@ class ChartCanvas {
     return null;
   }
 
+  positionDefaults(tool, anchor) {
+    const { hi, lo } = this.visiblePriceRange();
+    const span = Math.max(hi - lo, Math.abs(anchor.price) * 0.002, 0.0000001);
+    const risk = span * 0.08;
+    const short = tool === 'short_position';
+    const tf = getTimeframe(this.p.timeframeLabel);
+    const widthMs = (tf && tf.ms ? tf.ms : 60000) * 12;
+    return createDrawing(tool, [
+      { timestamp: anchor.timestamp, price: anchor.price },
+      { timestamp: anchor.timestamp, price: short ? anchor.price + risk : anchor.price - risk },
+      { timestamp: anchor.timestamp + widthMs, price: short ? anchor.price - risk * 2 : anchor.price + risk * 2 },
+    ]);
+  }
+
   handleDrawDown(e) {
     const tool = this.p.activeTool;
     if (!tool || tool === 'cursor') return;
@@ -2564,16 +2578,12 @@ class ChartCanvas {
     const { timestamp: ts, price } = snapped;
     const pts = this.toolPoints(tool);
     if (tool === 'long_position' || tool === 'short_position') {
-      if (!this.drawInProgress) {
-        this.drawInProgress = createDrawing(tool, [{ timestamp: ts, price }]);
-        this.drawDrag = null;
-      } else {
-        this.drawInProgress.points.push({ timestamp: ts, price });
-        if (this.drawInProgress.points.length >= pts) {
-          this.cb.onAddDrawing && this.cb.onAddDrawing(this.drawInProgress);
-          this.drawInProgress = null;
-        }
-      }
+      // TradingView-style placement: one click creates a complete position
+      // with separated default stop/target levels; the cursor then edits it.
+      const position = this.positionDefaults(tool, { timestamp: ts, price });
+      this.cb.onAddDrawing && this.cb.onAddDrawing(position);
+      this.drawInProgress = null;
+      this.drawDrag = null;
     } else if (pts <= 1) {
       this.cb.onAddDrawing && this.cb.onAddDrawing(createDrawing(tool, [{ timestamp: ts, price }]));
       this.drawInProgress = null;
@@ -5170,6 +5180,7 @@ const canvasCallbacks = {
     pushHistory();
     state.drawings = [...state.drawings, d];
     state.activeTool = 'cursor';
+    if (d.type === 'long_position' || d.type === 'short_position') state.selectedId = d.id;
     persistDrawings();
     renderLeftbar();
     syncAll();
