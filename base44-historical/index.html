@@ -850,8 +850,9 @@ function createDrawing(type, points) {
   return {
     id: 'dw_' + Date.now().toString(36) + '_' + (++__drawSeq),
     type, points, color: DEFAULT_DRAW_COLOR, hidden: false,
-    width: 2, dash: 'solid',
-    ...(type === 'text' ? { text: '', fontSize: 14 } : {}),
+    locked: false, opacity: 1, width: 2, dash: 'solid',
+    ...(type === 'rectangle' ? { fillColor: DEFAULT_DRAW_COLOR, fillOpacity: 0.15 } : {}),
+    ...(type === 'text' ? { text: '', fontSize: 14, fontWeight: 'normal', fontStyle: 'normal', textAlign: 'left', textBackground: false, textBackgroundColor: '#0b0f0d', textPadding: 4 } : {}),
   };
 }
 
@@ -2418,7 +2419,7 @@ class ChartCanvas {
     const { hi, lo } = this.visiblePriceRange();
     const a = this.area();
     for (const d of drawings) {
-      if (d.hidden) continue;
+      if (d.hidden || d.locked) continue;
       const pts = d.points || [];
       for (let pi = 0; pi < pts.length; pi++) {
         const py = this.yOfPrice(pts[pi].price, hi, lo);
@@ -2452,7 +2453,7 @@ class ChartCanvas {
     if (!drawings.length) return null;
     const { hi, lo } = this.visiblePriceRange();
     for (const d of drawings) {
-      if (d.hidden || d.type === 'horizontal') continue;
+      if (d.hidden || d.locked || d.type === 'horizontal') continue;
       if (d.type === 'vertical') {
         const pt = (d.points || [])[0];
         if (!pt) continue;
@@ -2504,7 +2505,7 @@ class ChartCanvas {
     const { hi, lo } = this.visiblePriceRange();
     const near = 10;
     for (const d of drawings) {
-      if (d.hidden || d.type !== 'rectangle') continue;
+      if (d.hidden || d.locked || d.type !== 'rectangle') continue;
       const pts = d.points || [];
       if (pts.length < 2) continue;
       const x1 = this.xOfTimestamp(pts[0].timestamp);
@@ -3179,7 +3180,7 @@ class ChartCanvas {
       if (preview) ctx.globalAlpha = 0.75;
       this.drawOne(ctx, a, hi, lo, dec, d, selected);
       ctx.restore();
-      if (!preview) this.drawHandles(ctx, a, hi, lo, d, selected);
+      if (!preview && !d.locked) this.drawHandles(ctx, a, hi, lo, d, selected);
     }
   }
 
@@ -3224,6 +3225,8 @@ class ChartCanvas {
 
   drawOne(ctx, a, hi, lo, dec, d, selected) {
     const color = d.color || DEFAULT_DRAW_COLOR;
+    const opacity = Math.max(0, Math.min(1, d.opacity == null ? 1 : d.opacity));
+    ctx.globalAlpha *= opacity;
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
     ctx.lineWidth = (d.width || 2) + (selected ? 0.7 : 0);
@@ -3234,12 +3237,22 @@ class ChartCanvas {
       const x = this.xOfTimestamp(pts[0].timestamp);
       const y = this.yOfPrice(pts[0].price, hi, lo);
       const size = d.fontSize || 14;
-      ctx.font = `${size}px ui-sans-serif, system-ui, sans-serif`;
-      ctx.textAlign = 'left';
+      ctx.font = `${d.fontStyle === 'italic' ? 'italic ' : ''}${d.fontWeight === 'bold' ? '700 ' : ''}${size}px ui-sans-serif, system-ui, sans-serif`;
+      ctx.textAlign = d.textAlign || 'left';
       ctx.textBaseline = 'middle';
       const lines = String(d.text || 'Text').split('\n');
       const lh = size * 1.3;
       const y0 = y - ((lines.length - 1) * lh) / 2;
+      if (d.textBackground) {
+        const widths = lines.map((line) => ctx.measureText(line).width);
+        const maxWidth = Math.max(0, ...widths);
+        const pad = d.textPadding == null ? 4 : d.textPadding;
+        const bx = d.textAlign === 'center' ? x - maxWidth / 2 - pad : d.textAlign === 'right' ? x - maxWidth - pad : x - pad;
+        ctx.fillStyle = d.textBackgroundColor || '#0b0f0d';
+        ctx.globalAlpha *= 0.82;
+        ctx.fillRect(bx, y0 - size / 2 - pad, maxWidth + pad * 2, lines.length * lh + pad * 2);
+        ctx.globalAlpha /= 0.82;
+      }
       for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i], x, y0 + i * lh);
       return;
     }
@@ -3307,7 +3320,8 @@ class ChartCanvas {
       const w = Math.abs(x2 - x1);
       const h = Math.abs(y2 - y1);
       const prevAlpha = ctx.globalAlpha;
-      ctx.globalAlpha = prevAlpha * 0.15;
+      ctx.globalAlpha = prevAlpha * Math.max(0, Math.min(1, d.fillOpacity == null ? 0.15 : d.fillOpacity));
+      ctx.fillStyle = d.fillColor || color;
       ctx.fillRect(x, y, w, h);
       ctx.globalAlpha = prevAlpha;
       ctx.strokeRect(x + 0.5, y + 0.5, w, h);
@@ -3447,6 +3461,8 @@ const ICONS = {
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
   eyeoff: '<path d="M10.7 5.1A9.8 9.8 0 0 1 12 5c7 0 10 7 10 7a13 13 0 0 1-1.7 2.7"/><path d="M6.6 6.6A13.4 13.4 0 0 0 2 12s3 7 10 7c1.4 0 2.7-.3 3.9-.8"/><path d="m2 2 20 20"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+  unlock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 7-2"/>',
   pencil: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
@@ -4035,6 +4051,7 @@ function renderDrawMgr() {
         onclick: () => selectDrawing(d.id),
       }),
       el('button', { class: 'dmbtn', title: d.hidden ? 'Show' : 'Hide', html: icon(d.hidden ? 'eyeoff' : 'eye', 13), onclick: () => toggleHideDrawing(d.id) }),
+      el('button', { class: 'dmbtn', title: d.locked ? 'Unlock' : 'Lock', html: icon(d.locked ? 'lock' : 'unlock', 13), onclick: () => toggleLockDrawing(d.id) }),
       el('button', { class: 'dmbtn del', title: 'Delete', html: icon('trash', 13), onclick: () => deleteDrawing(d.id) })
     );
   });
@@ -4124,7 +4141,13 @@ function buildStylePopContent(d) {
         patchDrawingLight(d.id, { dash: k });
         for (const b of e.currentTarget.parentElement.querySelectorAll('.spbtn[title]')) b.classList.toggle('on', b.title === k);
       },
-    }, dashLabel[k]))
+      }, dashLabel[k]))
+  ));
+
+  pop.appendChild(el('div', { class: 'sprow' },
+    el('span', { class: 'splabel' }, 'OPACITY'),
+    el('input', { type: 'range', min: '0.1', max: '1', step: '0.05', value: String(d.opacity == null ? 1 : d.opacity), title: 'Drawing opacity', oninput: (e) => patchDrawingLight(d.id, { opacity: +e.target.value }) }),
+    el('span', { class: 'splabel' }, Math.round((d.opacity == null ? 1 : d.opacity) * 100) + '%')
   ));
 
   if (d.type === 'text') {
@@ -4136,11 +4159,27 @@ function buildStylePopContent(d) {
       el('input', {
         type: 'text', value: d.text || '', placeholder: 'Type text…',
         oninput: (e) => patchDrawingLight(d.id, { text: e.target.value }),
-      })
+      }),
+      el('button', { class: 'spbtn' + (d.fontWeight === 'bold' ? ' on' : ''), title: 'Bold', onclick: () => patchDrawingLight(d.id, { fontWeight: d.fontWeight === 'bold' ? 'normal' : 'bold' }) }, 'B'),
+      el('button', { class: 'spbtn' + (d.fontStyle === 'italic' ? ' on' : ''), title: 'Italic', onclick: () => patchDrawingLight(d.id, { fontStyle: d.fontStyle === 'italic' ? 'normal' : 'italic' }) }, 'I')
+    ));
+    pop.appendChild(el('div', { class: 'sprow' },
+      el('span', { class: 'splabel' }, 'ALIGN'),
+      ...['left', 'center', 'right'].map((align) => el('button', { class: 'spbtn' + ((d.textAlign || 'left') === align ? ' on' : ''), title: align, onclick: () => patchDrawingLight(d.id, { textAlign: align }) }, align[0].toUpperCase())),
+      el('label', { class: 'checkrow', style: 'font-size:10px;' }, el('input', { type: 'checkbox', checked: d.textBackground ? '' : null, onchange: (e) => patchDrawingLight(d.id, { textBackground: e.target.checked }) }), 'BG')
+    ));
+  }
+
+  if (d.type === 'rectangle') {
+    pop.appendChild(el('div', { class: 'sprow' },
+      el('span', { class: 'splabel' }, 'FILL'),
+      el('input', { type: 'color', value: /^#[0-9a-fA-F]{6}$/.test(d.fillColor || '') ? d.fillColor : (d.color || DEFAULT_DRAW_COLOR), title: 'Fill color', oninput: (e) => patchDrawingLight(d.id, { fillColor: e.target.value }) }),
+      el('input', { type: 'range', min: '0', max: '0.8', step: '0.05', value: String(d.fillOpacity == null ? 0.15 : d.fillOpacity), title: 'Fill opacity', oninput: (e) => patchDrawingLight(d.id, { fillOpacity: +e.target.value }) })
     ));
   }
 
   pop.appendChild(el('div', { class: 'sprow' },
+    el('button', { class: 'spbtn' + (d.locked ? ' on' : ''), title: d.locked ? 'Unlock drawing' : 'Lock drawing', onclick: () => toggleLockDrawing(d.id) }, d.locked ? 'Locked' : 'Lock'),
     el('button', { class: 'spbtn del', title: 'Delete drawing', onclick: () => deleteDrawing(d.id) }, 'Delete'),
     el('button', { class: 'spbtn', title: 'Close', onclick: () => selectDrawing(null) }, 'Done')
   ));
@@ -4181,8 +4220,23 @@ function openTextEditor(d, isNew) {
   const sizeSel = el('select', {},
     ...[10, 12, 14, 18, 22, 28].map((s) => el('option', { value: String(s), selected: (d.fontSize || 14) === s ? '' : null }, s + ' px'))
   );
+  const weightSel = el('select', {},
+    el('option', { value: 'normal', selected: d.fontWeight !== 'bold' ? '' : null }, 'Normal'),
+    el('option', { value: 'bold', selected: d.fontWeight === 'bold' ? '' : null }, 'Bold')
+  );
+  const styleSel = el('select', {},
+    el('option', { value: 'normal', selected: d.fontStyle !== 'italic' ? '' : null }, 'Normal'),
+    el('option', { value: 'italic', selected: d.fontStyle === 'italic' ? '' : null }, 'Italic')
+  );
+  const alignSel = el('select', {},
+    ...['left', 'center', 'right'].map((a) => el('option', { value: a, selected: (d.textAlign || 'left') === a ? '' : null }, a[0].toUpperCase() + a.slice(1)))
+  );
+  const bgCheck = el('input', { type: 'checkbox', checked: d.textBackground ? '' : null });
   body.appendChild(el('div', { class: 'field' }, el('label', {}, 'Text'), input));
   body.appendChild(el('div', { class: 'field' }, el('label', {}, 'Font size'), sizeSel));
+  body.appendChild(el('div', { class: 'field' }, el('label', {}, 'Font style'), el('div', { style: 'display:flex; gap:8px;' }, weightSel, styleSel)));
+  body.appendChild(el('div', { class: 'field' }, el('label', {}, 'Alignment'), alignSel));
+  body.appendChild(el('div', { class: 'field' }, el('label', { class: 'checkrow' }, bgCheck, 'Show text background')));
   body.appendChild(el('div', { class: 'field', style: 'display:flex; gap:8px; justify-content:flex-end;' },
     el('button', { class: 'btn', onclick: () => { if (isNew) deleteDrawing(d.id); closeModal(); syncAll(); } }, 'Cancel'),
     el('button', {
@@ -4190,7 +4244,7 @@ function openTextEditor(d, isNew) {
       onclick: () => {
         const text = input.value.trim();
         if (!text && isNew) { deleteDrawing(d.id); closeModal(); syncAll(); return; }
-        patchDrawingLight(d.id, { text: text || d.text || 'Text', fontSize: +sizeSel.value });
+        patchDrawingLight(d.id, { text: text || d.text || 'Text', fontSize: +sizeSel.value, fontWeight: weightSel.value, fontStyle: styleSel.value, textAlign: alignSel.value, textBackground: bgCheck.checked });
         closeModal();
         syncAll();
       },
@@ -4203,6 +4257,13 @@ function openTextEditor(d, isNew) {
 function toggleHideDrawing(id) {
   pushHistory();
   state.drawings = state.drawings.map((d) => (d.id === id ? { ...d, hidden: !d.hidden } : d));
+  persistDrawings();
+  syncAll();
+}
+
+function toggleLockDrawing(id) {
+  pushHistory();
+  state.drawings = state.drawings.map((d) => (d.id === id ? { ...d, locked: !d.locked } : d));
   persistDrawings();
   syncAll();
 }
