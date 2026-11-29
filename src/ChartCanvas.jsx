@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useImperativeHandle, forwardRef } from 'react';
 import { getTimeframe } from './chartSupport/timeframe.js';
 import { formatPrice, formatTimestamp, formatTimeScale, guessDecimals } from './chartSupport/format.js';
-import { DRAW_TOOLS, FIB_LEVELS, DEFAULT_DRAW_COLOR, createDrawing } from './chartSupport/drawings.js';
+import { DRAW_TOOLS, FIB_LEVELS, DEFAULT_DRAW_COLOR, createDrawing, createDefaultPositionPoints } from './chartSupport/drawings.js';
 import { calculatePositionMetrics } from './drawings.js';
 
 const MIN_PRICE_SCALE = 48;
@@ -516,7 +516,20 @@ const ChartCanvas = forwardRef(function ChartCanvas(
       const point = { timestamp: ts, price };
       const progress = drawInProgressRef.current;
       if (!progress) {
-        drawInProgressRef.current = createDrawing(tool, [{ ...point }, { ...point }, { ...point }]);
+        const { hi, lo } = visiblePriceRange();
+        const plot = area();
+        const priceGap = Math.abs(hi - lo) * (Math.max(24, Math.min(56, plot.h * 0.075)) / Math.max(1, plot.h));
+        const candles = candlesRef.current;
+        const interval = candles.length > 1
+          ? Math.abs(candles[candles.length - 1].timestamp - candles[candles.length - 2].timestamp)
+          : 60_000;
+        const defaults = createDefaultPositionPoints(
+          tool === 'long_position' ? 'long' : 'short',
+          point,
+          priceGap,
+          Math.max(1, interval) * 8
+        );
+        drawInProgressRef.current = createDrawing(tool, defaults || [{ ...point }, { ...point }, { ...point }]);
         positionStageRef.current = 1;
       } else if (positionStageRef.current === 1) {
         progress.points[1] = point;
@@ -1137,6 +1150,7 @@ const ChartCanvas = forwardRef(function ChartCanvas(
       ctx.save();
       if (preview) ctx.globalAlpha = 0.75;
       drawOne(ctx, a, hi, lo, th, dec, d, selected);
+      drawDrawingLabel(ctx, a, hi, lo, d, selected);
       ctx.restore();
       if (!preview) drawHandles(ctx, a, hi, lo, d, selected);
     }
@@ -1278,6 +1292,57 @@ const ChartCanvas = forwardRef(function ChartCanvas(
       ctx.stroke();
       ctx.globalAlpha = prevAlpha;
     }
+  }
+
+  function drawDrawingLabel(ctx, a, hi, lo, d, selected) {
+    const pts = d.points || [];
+    const label = typeof d.label === 'string' && d.label.trim()
+      ? d.label.trim().replace(/\s+/g, ' ')
+      : d.type === 'text' ? 'Text' : '';
+    if (!label || !pts.length) return;
+
+    const xs = pts.map((point) => xOfTimestamp(point.timestamp));
+    const ys = pts.map((point) => yOfPrice(point.price, hi, lo));
+    let x = xs[0] + 7;
+    let y = ys[0] - 12;
+    if (d.type === 'rectangle' && pts.length > 1) {
+      x = Math.min(xs[0], xs[1]) + 6;
+      y = Math.min(ys[0], ys[1]) + 14;
+    } else if (d.type === 'long_position' || d.type === 'short_position') {
+      x = Math.min(...xs) + 6;
+      y = Math.min(...ys) + 28;
+    } else if (d.type === 'trendline' || d.type === 'fibonacci') {
+      x = (xs[0] + xs[1]) / 2 + 6;
+      y = (ys[0] + ys[1]) / 2 - 12;
+    } else if (d.type === 'horizontal') {
+      x = 8;
+      y = ys[0] - 12;
+    } else if (d.type === 'vertical') {
+      x = xs[0] + 6;
+      y = a.y + 18;
+    }
+
+    ctx.save();
+    ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const maxTextWidth = Math.max(16, a.w - 18);
+    let text = label;
+    while (text.length > 1 && ctx.measureText(text).width > maxTextWidth - 12) {
+      text = `${text.slice(0, -2)}…`;
+    }
+    const width = Math.min(maxTextWidth, ctx.measureText(text).width + 12);
+    const height = 20;
+    x = Math.max(4, Math.min(a.w - width - 4, x));
+    y = Math.max(a.y + height / 2 + 2, Math.min(a.timeY - height / 2 - 2, y));
+    ctx.fillStyle = 'rgba(9, 13, 18, 0.92)';
+    ctx.fillRect(x, y - height / 2, width, height);
+    ctx.strokeStyle = d.color || DEFAULT_DRAW_COLOR;
+    ctx.lineWidth = selected ? 1.5 : 1;
+    ctx.strokeRect(x + 0.5, y - height / 2 + 0.5, width - 1, height - 1);
+    ctx.fillStyle = '#e7edf5';
+    ctx.fillText(text, x + 6, y, Math.max(0, width - 12));
+    ctx.restore();
   }
 
   function drawPosition(ctx, a, hi, lo, dec, d, selected) {

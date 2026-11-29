@@ -126,6 +126,34 @@ await test('Box tool creates a persisted rectangle', async () => {
   expect(drawings.length === 1 && drawings[0].type === 'rectangle', 'expected a persisted rectangle')
 })
 
+await test('selected Box accepts and persists a visible drawing name', async () => {
+  await fresh(); await tool('Box').click(); await drawTwoPoints(.30,.35,.65,.65)
+  await clickAt(await at(.475,.50))
+  const label = page.locator('input[aria-label="Selected drawing label"]')
+  await label.waitFor()
+  await label.fill('Resistance zone')
+  await label.press('Enter')
+  await page.waitForFunction(() => {
+    const entry = Object.entries(localStorage).find(([key]) => key.startsWith('pcl-drawings:v3:'))
+    return entry && JSON.parse(entry[1])[0]?.label === 'Resistance zone'
+  })
+  expect((await storedDrawings())[0].label === 'Resistance zone', 'rectangle label was not persisted')
+})
+
+await test('Text tool places an editable text annotation', async () => {
+  await fresh(); await tool('Text').click(); await clickAt(await at(.48,.44))
+  const label = page.locator('input[aria-label="Selected drawing label"]')
+  await label.waitFor()
+  expect((await storedDrawings())[0].type === 'text', 'Text tool did not create a text annotation')
+  await label.fill('Wait for breakout')
+  await label.press('Enter')
+  await page.waitForFunction(() => {
+    const entry = Object.entries(localStorage).find(([key]) => key.startsWith('pcl-drawings:v3:'))
+    return entry && JSON.parse(entry[1])[0]?.label === 'Wait for breakout'
+  })
+  expect((await storedDrawings())[0].label === 'Wait for breakout', 'text annotation was not saved')
+})
+
 await test('Long Position creates a persisted overlay with a calculated risk/reward ratio', async () => {
   await fresh(); await tool('Long Position').click()
   await drawThreePoints([.40,.48], [.40,.66], [.64,.28])

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createDefaultPositionPoints } from '../src/chartSupport/drawings.js'
 import {
   placePoint, createHistory, commit, undo, redo, parseStoredDrawings, pointFromPixel, toPixel,
   hitTest, hitTestItems, drawingsStorageKey, makePoint, calculatePositionMetrics
@@ -138,6 +139,34 @@ test('parseStoredDrawings validates and preserves Long/Short position levels', (
   assert.deepEqual(parsed.map(d => d.id), ['long-1', 'short-1'])
   assert.deepEqual(parsed[0].c, { time: 3, price: 110 })
   assert.equal(parsed[1].direction, 'short')
+})
+
+test('stored drawings keep labels and accept text annotations', () => {
+  const parsed = parseStoredDrawings(JSON.stringify([
+    { id: 'box-label', type: 'rectangle', label: 'Resistance zone', a: { time: 1, price: 100 }, b: { time: 2, price: 90 } },
+    { id: 'text-note', type: 'text', label: 'Wait for breakout', a: { time: 3, price: 95 } },
+  ]))
+  assert.deepEqual(parsed.map(({ type, label }) => [type, label]), [
+    ['rectangle', 'Resistance zone'],
+    ['text', 'Wait for breakout'],
+  ])
+})
+
+test('default long/short position anchors start separated around entry', () => {
+  const entry = { timestamp: 1000, price: 100 }
+  const long = createDefaultPositionPoints('long', entry, 5, 60000)
+  assert.deepEqual(long, [
+    entry,
+    { timestamp: 61000, price: 95 },
+    { timestamp: 61000, price: 105 },
+  ])
+  const short = createDefaultPositionPoints('short', entry, 5, 60000)
+  assert.deepEqual(short, [
+    entry,
+    { timestamp: 61000, price: 105 },
+    { timestamp: 61000, price: 95 },
+  ])
+  assert.equal(createDefaultPositionPoints('long', entry, 0, 60000), null)
 })
 
 test('risk/reward metrics are price-distance based and handle invalid or zero risk', () => {

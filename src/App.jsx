@@ -61,6 +61,7 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, onDrawingCreated
   const [mode,setMode] = useState('LIVE')
   const [replayIndex,setReplayIndex] = useState(0)
   const [store,setStore] = useState(null)
+  const [labelDraft,setLabelDraft] = useState('')
   const editBaseRef = useRef(null)
 
   // Drawings are shared across timeframes for this chart and market, anchored to time/price.
@@ -72,6 +73,7 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, onDrawingCreated
   const view = store?.key === ctxKey
     ? store
     : { key: ctxKey, history: createHistory(readDrawings(ctxKey, panel.id, panel.symbol)), selectedId: null }
+  const selectedDrawing = view.history.present.find((drawing) => drawing.id === view.selectedId) || null
   const updateView = (fn) => setStore((current) => {
     const key = keyRef.current
     const base = current?.key === key
@@ -84,11 +86,15 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, onDrawingCreated
     if (store?.key === ctxKey) writeDrawings(ctxKey, store.history.present)
   }, [store, ctxKey])
 
+  useEffect(() => {
+    setLabelDraft(selectedDrawing?.label || '')
+  }, [view.selectedId, selectedDrawing?.label])
+
   const selectedMarket = markets.find((m) => m.symbol === panel.symbol)
   const label = selectedMarket?.display_name || panel.symbol
   const priceDecimals = selectedMarket?.decimals ?? null
   const timeframe = TIMEFRAMES.find((x) => x[1] === panel.tf)?.[0] || `${panel.tf}s`
-  const activeTool = tool === 'trend' ? 'trendline' : tool === 'vertical' ? 'vertical' : tool === 'horizontal' ? 'horizontal' : tool === 'fibonacci' ? 'fibonacci' : tool === 'rectangle' ? 'rectangle' : tool === 'long' ? 'long_position' : tool === 'short' ? 'short_position' : 'cursor'
+  const activeTool = tool === 'trend' ? 'trendline' : tool === 'vertical' ? 'vertical' : tool === 'horizontal' ? 'horizontal' : tool === 'fibonacci' ? 'fibonacci' : tool === 'rectangle' ? 'rectangle' : tool === 'text' ? 'text' : tool === 'long' ? 'long_position' : tool === 'short' ? 'short_position' : 'cursor'
   const marketGroups = useMemo(() => {
     const groups = new Map()
     for (const market of markets) {
@@ -179,6 +185,7 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, onDrawingCreated
     points: (drawing.type === 'position' ? [drawing.a, drawing.b, drawing.c] : [drawing.a, drawing.b].filter(Boolean))
       .map((point) => ({ timestamp: point.time * 1000, price: point.price })),
     color: drawing.color,
+    label: drawing.label,
     hidden: drawing.hidden
   })), [view.history.present])
 
@@ -223,8 +230,8 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, onDrawingCreated
       onDrawingCreated?.()
       return
     }
-    const type = drawing.type === 'trendline' ? 'trend' : drawing.type === 'vertical' ? 'vertical' : drawing.type === 'horizontal' ? 'horizontal' : drawing.type === 'fibonacci' ? 'fibonacci' : drawing.type === 'rectangle' ? 'rectangle' : null
-    const needsTwoPoints = type !== 'horizontal' && type !== 'vertical'
+    const type = drawing.type === 'trendline' ? 'trend' : drawing.type === 'vertical' ? 'vertical' : drawing.type === 'horizontal' ? 'horizontal' : drawing.type === 'fibonacci' ? 'fibonacci' : drawing.type === 'rectangle' ? 'rectangle' : drawing.type === 'text' ? 'text' : null
+    const needsTwoPoints = type !== 'horizontal' && type !== 'vertical' && type !== 'text'
     if (!type || drawing.points.length < (needsTwoPoints ? 2 : 1)) return
     const [a,b] = drawing.points
     const saved = {
@@ -233,9 +240,27 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, onDrawingCreated
       a: { time: a.timestamp / 1000, price: a.price },
       color: drawing.color
     }
+    if (type === 'text') saved.label = 'Text'
     if (b) saved.b = { time: b.timestamp / 1000, price: b.price }
-    updateView((v) => ({ history: commit(v.history, [...v.history.present, saved]), selectedId: null }))
+    updateView((v) => ({ history: commit(v.history, [...v.history.present, saved]), selectedId: type === 'text' ? saved.id : null }))
     onDrawingCreated?.()
+  }
+
+  function saveDrawingLabel() {
+    if (!selectedDrawing) return
+    const id = selectedDrawing.id
+    const label = labelDraft.trim()
+    if (label === (selectedDrawing.label || '')) return
+    updateView((v) => {
+      const next = v.history.present.map((drawing) => {
+        if (drawing.id !== id) return drawing
+        const updated = { ...drawing }
+        if (label) updated.label = label
+        else delete updated.label
+        return updated
+      })
+      return { history: commit(v.history, next) }
+    })
   }
 
   function deleteDrawing(id) {
@@ -299,8 +324,8 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, onDrawingCreated
       <button className="tiny-btn danger" onClick={clearDrawings} title="Clear drawings" disabled={!hasDrawings}>Clear</button>
       <button className="tiny-btn danger" onClick={()=>onRemove(panel.id)} title="Remove chart">×</button>
     </div>
-    <div className={`chart-wrap ${tool?'tool-active':''}`}>
-      <ChartCanvas
+      <div className={`chart-wrap ${tool?'tool-active':''}`}>
+        <ChartCanvas
         ref={canvasRef}
         candles={canvasCandles}
         theme={CANVAS_THEME}
@@ -323,9 +348,21 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, onDrawingCreated
         onMoveDrawing={moveDrawing}
         onUpdateDrawingEdge={updateDrawingEdge}
         selectedId={view.selectedId}
-        onSelectDrawing={(id) => updateView(() => ({ selectedId: id }))}
-      />
-    </div>
+          onSelectDrawing={(id) => updateView(() => ({ selectedId: id }))}
+        />
+        {selectedDrawing && <div className="drawing-label-editor">
+          <span>{selectedDrawing.type === 'rectangle' ? 'Box name' : 'Drawing label'}</span>
+          <input
+            aria-label="Selected drawing label"
+            autoFocus={selectedDrawing.type === 'text'}
+            placeholder={selectedDrawing.type === 'rectangle' ? 'Name this rectangle' : 'Add a label'}
+            value={labelDraft}
+            onChange={(event) => setLabelDraft(event.target.value)}
+            onBlur={saveDrawingLabel}
+            onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() } }}
+          />
+        </div>}
+      </div>
     <div className="chart-card-foot"><span>{label} · {timeframe} · {mode}</span><span>{bars.length.toLocaleString()} bars</span></div>
   </article>
 }
@@ -372,8 +409,8 @@ export default function App(){
     </header>
     <div className="toolstrip">
       <span>DRAW</span>
-      {[['trend','／','Line'],['vertical','│','Vertical Line'],['horizontal','—','Horizontal Line'],['fibonacci','F','Fibonacci'],['rectangle','□','Box'],['long','↗','Long Position'],['short','↘','Short Position']].map(([id,glyph,title])=><button key={id} title={title} aria-label={title} className={tool===id?'selected':''} onClick={()=>setTool(tool===id?null:id)}>{glyph}</button>)}
-      <span className="tool-hint">{tool==='long'||tool==='short'?'Click Entry, Stop, Target · Esc cancels · ⌖ returns to cursor':tool?'Drag or click two points · Esc cancels · ⌖ returns to cursor':'Cursor: select/move drawings · Delete removes selected · Ctrl+Z undoes'}</span>
+      {[['trend','／','Line'],['vertical','│','Vertical Line'],['horizontal','—','Horizontal Line'],['fibonacci','F','Fibonacci'],['rectangle','□','Box'],['text','T','Text'],['long','↗','Long Position'],['short','↘','Short Position']].map(([id,glyph,title])=><button key={id} title={title} aria-label={title} className={tool===id?'selected':''} onClick={()=>setTool(tool===id?null:id)}>{glyph}</button>)}
+      <span className="tool-hint">{tool==='long'||tool==='short'?'Place Entry; adjust Stop, then Target · Drag handles to edit · Esc cancels':tool==='text'?'Click to place text, then edit its label':tool?'Drag or click two points · Esc cancels · ⌖ returns to cursor':'Cursor: select/move drawings · Delete removes selected · Ctrl+Z undoes'}</span>
       {csvMessage&&<span className="csv-message">{csvMessage}</span>}
     </div>
     <section className={`workspace chart-grid count-${Math.min(panels.length,4)}`}>

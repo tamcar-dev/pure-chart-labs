@@ -1,7 +1,7 @@
 // Pure drawing-domain logic: no React, no DOM, no chart library imports.
 // Drawings are stored in chart coordinates ({ time, price }) so they stay anchored when the viewport moves.
 
-export const TOOL_POINTS = Object.freeze({ horizontal: 1, vertical: 1, trend: 2, rectangle: 2, fibonacci: 2 })
+export const TOOL_POINTS = Object.freeze({ horizontal: 1, vertical: 1, trend: 2, rectangle: 2, fibonacci: 2, text: 1 })
 export const FIB_LEVELS = Object.freeze([0, 0.236, 0.382, 0.5, 0.618, 0.786, 1])
 export const HIT_TOLERANCE = 6
 const HISTORY_LIMIT = 200
@@ -52,16 +52,16 @@ export function parseStoredDrawings(raw) {
       const b = makePoint(d.b?.time, d.b?.price)
       const c = makePoint(d.c?.time, d.c?.price)
       if (!b || !c) continue
-      out.push({ id: d.id, type, direction: d.direction, a, b, c })
+      out.push({ id: d.id, type, direction: d.direction, a, b, c, ...(typeof d.label === 'string' && d.label ? { label: d.label } : {}) })
       continue
     }
     if (TOOL_POINTS[type] === 1) {
-      out.push({ id: d.id, type, a })
+      out.push({ id: d.id, type, a, ...(typeof d.label === 'string' && d.label ? { label: d.label } : {}) })
       continue
     }
     const b = makePoint(d.b?.time, d.b?.price)
     if (!b) continue
-    out.push({ id: d.id, type, a, b })
+    out.push({ id: d.id, type, a, b, ...(typeof d.label === 'string' && d.label ? { label: d.label } : {}) })
   }
   return out
 }
