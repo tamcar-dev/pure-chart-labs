@@ -818,8 +818,17 @@ const THEMES = {
   },
 };
 
+const CANDLE_PRESETS = {
+  theme: {},
+  color_white: { bg: '#ffffff', scaleBg: '#f6f7f8', grid: '#e8ebef', text: '#1f2937', muted: '#6b7280', bull: '#089981', bear: '#f23645', crosshair: '#9598a1', border: '#e3e6ea' },
+  green_black: { bg: '#050806', scaleBg: '#0b120d', grid: '#18251b', text: '#d9e0d7', muted: '#849184', bull: '#22c55e', bear: '#22c55e', crosshair: '#7f9b87', border: '#243629' },
+  black_white: { bg: '#ffffff', scaleBg: '#fafafa', grid: '#e5e7eb', text: '#111827', muted: '#4b5563', bull: '#111111', bear: '#111111', crosshair: '#4b5563', border: '#d1d5db' },
+};
+
 function buildTheme(settings) {
-  return THEMES[settings && settings.theme] || THEMES.dark;
+  const base = THEMES[settings && settings.theme] || THEMES.dark;
+  const preset = CANDLE_PRESETS[settings && settings.colorPreset] || {};
+  return { ...base, ...preset };
 }
 
 /* ---------------- lib/chart/drawings.js ---------------- */
@@ -3498,6 +3507,22 @@ class ChartCanvas {
     // Header: symbol · timeframe
     ctx.fillStyle = bull ? th.bull : th.bear;
     ctx.fillText(`${this.p.symbol} · ${this.p.timeframeLabel}`, 12, 10);
+    if (this.p.countdown && this.p.formingIndex >= 0 && this.p.formingIndex < c.length) {
+      const forming = c[this.p.formingIndex];
+      const remaining = Math.max(0, forming.timestamp + tf.ms - Date.now());
+      const totalSeconds = Math.ceil(remaining / 1000);
+      const label = `CANDLE ${String(Math.floor(totalSeconds / 60)).padStart(2, '0')}:${String(totalSeconds % 60).padStart(2, '0')}`;
+      const badgeWidth = 92;
+      ctx.fillStyle = th.bull;
+      ctx.fillRect(a.w - badgeWidth - 8, 6, badgeWidth, 18);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 10px ui-sans-serif, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, a.w - badgeWidth / 2 - 8, 15);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+    }
     ctx.fillStyle = th.text;
     let y = 30;
     ctx.fillText(`O  ${formatPrice(k.open, dec)}`, 12, y);
@@ -3599,7 +3624,7 @@ function toLocalInput(ts) {
 
 /* ---------------- app state ---------------- */
 const DEFAULT_SETTINGS = {
-  theme: 'dark', colors: {}, timeframe: '5m', decimals: null,
+  theme: 'dark', colorPreset: 'theme', countdown: true, colors: {}, timeframe: '5m', decimals: null,
   gridVisible: true, lastDatasetId: null, toolbarOpen: true,
   customTfs: [], lastSymbol: null,
 };
@@ -3797,6 +3822,7 @@ function doSync() {
     gridVisible: settings.gridVisible !== false,
     separators: settings.separators !== false,
     formingIndex: state.replay ? -1 : cd.formingIndex,
+    countdown: settings.countdown !== false,
     emptyMessage,
     activeTool: state.activeTool,
     drawings: state.drawings,
@@ -4855,12 +4881,34 @@ function openSettingsModal() {
     seg.appendChild(el('button', {
       class: settings.theme === t ? 'on' : '',
       onclick: (e) => {
-        updateSettings({ theme: t, colors: {} });
+        updateSettings({ theme: t, colorPreset: 'theme', colors: {} });
         for (const b of seg.children) b.classList.toggle('on', b === e.currentTarget);
       },
     }, t === 'dark' ? 'Dark' : 'Light'));
   }
   body.appendChild(el('div', { class: 'field' }, el('label', {}, 'Theme'), seg));
+
+  const colorSeg = el('div', { class: 'seg' });
+  const colorPresets = [
+    ['theme', 'Theme'],
+    ['color_white', 'Color on White'],
+    ['green_black', 'Green on Black'],
+    ['black_white', 'Black on White'],
+  ];
+  for (const [value, label] of colorPresets) {
+    colorSeg.appendChild(el('button', {
+      class: (settings.colorPreset || 'theme') === value ? 'on' : '',
+      title: value === 'green_black' ? 'Monochrome green candles on a black chart' : label,
+      onclick: (e) => {
+        updateSettings({ colorPreset: value });
+        for (const b of colorSeg.children) b.classList.toggle('on', b === e.currentTarget);
+      },
+    }, label));
+  }
+  body.appendChild(el('div', { class: 'field' }, el('label', {}, 'Candle colors'), colorSeg));
+
+  const countdown = el('input', { type: 'checkbox', checked: settings.countdown !== false ? '' : null, onchange: (e) => updateSettings({ countdown: e.target.checked }) });
+  body.appendChild(el('div', { class: 'field' }, el('label', {}, 'Candle countdown'), el('label', { class: 'checkrow' }, countdown, 'Show time remaining on the active candle')));
 
   const decSel = el('select', {
     onchange: (e) => updateSettings({ decimals: e.target.value === 'auto' ? null : +e.target.value }),
@@ -5249,7 +5297,7 @@ function boot() {
     if (state.replay) exitReplay();
     else openReplaySetup();
   });
-  $('#btnTheme').addEventListener('click', () => updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark', colors: {} }));
+  $('#btnTheme').addEventListener('click', () => updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark', colorPreset: 'theme', colors: {} }));
   $('#btnSettings').addEventListener('click', openSettingsModal);
   $('#btnRetry').addEventListener('click', () => {
     state.error = null;
@@ -5313,6 +5361,9 @@ function boot() {
   // Flush the local history store to IndexedDB when the page is closed.
   window.addEventListener('beforeunload', () => { if (derivFeed.store) derivFeed.store.flushNow(); });
   setInterval(renderConn, 1000);
+  setInterval(() => {
+    if (canvas && canvas.p.countdown && canvas.p.formingIndex >= 0) canvas.scheduleDraw();
+  }, 1000);
   // Never trap the user on the boot screen if Deriv is unreachable.
   setTimeout(setReady, 5000);
   doSync();
