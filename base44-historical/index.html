@@ -3529,6 +3529,8 @@ const ICONS = {
   vertical: '<path d="M12 3v18"/>',
   rows: '<path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/>',
   position: '<path d="m5 19 14-14"/><path d="M13 5h6v6"/>',
+  long_position: '<path d="M4 17 10 11l4 4 6-7"/><path d="M15 8h5v5"/>',
+  short_position: '<path d="m4 7 6 6 4-4 6 7"/><path d="M15 16h5v-5"/>',
   square: '<rect x="4" y="4" width="16" height="16" rx="2"/>',
   undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/>',
   redo: '<path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 15-6.7L21 13"/>',
@@ -4040,7 +4042,7 @@ function initLeftbar() {
   addBtn('cursor', 'Cursor / select — pan, select, drag drawings', () => setTool('cursor'), 'tool-cursor');
   for (const t of DRAW_TOOLS.slice(1)) {
     addBtn(
-      { trendline: 'slash', vertical: 'vertical', horizontal: 'minus', fibonacci: 'rows', long_position: 'position', short_position: 'position', rectangle: 'square' }[t.id],
+      { trendline: 'slash', vertical: 'vertical', horizontal: 'minus', fibonacci: 'rows', long_position: 'long_position', short_position: 'short_position', rectangle: 'square' }[t.id],
       t.label + ' — ' + t.hint,
       () => setTool(t.id),
       'tool-' + t.id
@@ -4101,7 +4103,7 @@ function renderLeftbar() {
 
 /* ---------------- drawings manager ---------------- */
 const TYPE_LABEL = { trendline: 'Trend Line', vertical: 'Vertical Line', horizontal: 'Horizontal', fibonacci: 'Fibonacci', long_position: 'Long Position', short_position: 'Short Position', rectangle: 'Rectangle', text: 'Text' };
-const TYPE_ICON = { trendline: 'slash', vertical: 'vertical', horizontal: 'minus', fibonacci: 'rows', long_position: 'position', short_position: 'position', rectangle: 'square', text: 'pencil' };
+const TYPE_ICON = { trendline: 'slash', vertical: 'vertical', horizontal: 'minus', fibonacci: 'rows', long_position: 'long_position', short_position: 'short_position', rectangle: 'square', text: 'pencil' };
 
 function renderDrawMgr() {
   const box = $('#drawMgr');
