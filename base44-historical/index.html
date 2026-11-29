@@ -856,6 +856,22 @@ function createDrawing(type, points) {
   };
 }
 
+function riskRewardStats(d) {
+  const pts = d && d.points || [];
+  if (pts.length < 3) return { direction: d && d.type === 'short_position' ? 'SHORT' : 'LONG', entry: 0, stop: 0, target: 0, risk: 0, reward: 0, rr: 0, valid: false };
+  const entry = pts[0].price;
+  const stop = pts[1].price;
+  const target = pts[2].price;
+  const short = d.type === 'short_position';
+  const risk = short ? stop - entry : entry - stop;
+  const reward = short ? entry - target : target - entry;
+  return {
+    direction: short ? 'SHORT' : 'LONG', entry, stop, target, risk, reward,
+    rr: risk > 0 ? reward / risk : 0,
+    valid: risk > 0 && reward > 0,
+  };
+}
+
 /* ---------------- lib/chart/storage.js ---------------- */
 const DrawingDB = {
   NAME: 'purechart-drawings',
@@ -2454,6 +2470,7 @@ class ChartCanvas {
     const { hi, lo } = this.visiblePriceRange();
     for (const d of drawings) {
       if (d.hidden || d.locked || d.type === 'horizontal') continue;
+      const pts = d.points || [];
       if (d.type === 'vertical') {
         const pt = (d.points || [])[0];
         if (!pt) continue;
@@ -2479,7 +2496,14 @@ class ChartCanvas {
         if (mx >= px - 4 && mx <= px + wMax + 10 && my >= top && my <= bottom) return d.id;
         continue;
       }
-      const pts = d.points || [];
+      if ((d.type === 'long_position' || d.type === 'short_position') && pts.length >= 3) {
+        const xs = pts.map((p) => this.xOfTimestamp(p.timestamp));
+        const ys = pts.map((p) => this.yOfPrice(p.price, hi, lo));
+        const left = Math.min(...xs) - 8, right = Math.max(...xs) + 8;
+        const top = Math.min(...ys) - 8, bottom = Math.max(...ys) + 8;
+        if (mx >= left && mx <= right && my >= top && my <= bottom) return d.id;
+        continue;
+      }
       if (pts.length < 2) continue;
       const x1 = this.xOfTimestamp(pts[0].timestamp);
       const y1 = this.yOfPrice(pts[0].price, hi, lo);
@@ -3043,6 +3067,11 @@ class ChartCanvas {
     if (d.type === 'text') {
       return { x: this.xOfTimestamp(pts[0].timestamp), y: this.yOfPrice(pts[0].price, hi, lo) - (d.fontSize || 14) - 10 };
     }
+    if ((d.type === 'long_position' || d.type === 'short_position') && pts.length >= 3) {
+      const xs = pts.map((p) => this.xOfTimestamp(p.timestamp));
+      const ys = pts.map((p) => this.yOfPrice(p.price, hi, lo));
+      return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: Math.min(...ys) - 16 };
+    }
     if (pts.length >= 2) {
       const x1 = this.xOfTimestamp(pts[0].timestamp);
       const y1 = this.yOfPrice(pts[0].price, hi, lo);
@@ -3198,6 +3227,24 @@ class ChartCanvas {
       ctx.fill();
       ctx.stroke();
     }
+    if ((d.type === 'long_position' || d.type === 'short_position') && pts.length >= 3) {
+      const tags = ['E', 'SL', 'TP'];
+      ctx.font = '700 9px ui-sans-serif, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (let i = 0; i < 3; i++) {
+        const p = pts[i];
+        const x = this.xOfTimestamp(p.timestamp);
+        const y = this.yOfPrice(p.price, hi, lo);
+        ctx.fillStyle = i === 1 ? '#ef5350' : i === 2 ? '#26a69a' : (selected ? '#26a69a' : '#4a9eff');
+        ctx.beginPath();
+        ctx.arc(x, y, selected ? 8 : 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#08100d';
+        ctx.fillText(tags[i], x, y + 0.5);
+      }
+    }
     // Edge midpoint handles for rectangles — drag a side to resize it.
     if (d.type === 'rectangle' && pts.length >= 2 && !d.hidden) {
       const x1 = this.xOfTimestamp(pts[0].timestamp);
@@ -3289,18 +3336,47 @@ class ChartCanvas {
       const left = Math.min(x1, x2), right = Math.max(x1, x2);
       const riskTop = Math.min(yEntry, yStop), riskBottom = Math.max(yEntry, yStop);
       const rewardTop = Math.min(yEntry, yTarget), rewardBottom = Math.max(yEntry, yTarget);
+      const stats = riskRewardStats(d);
       ctx.save();
-      ctx.globalAlpha = 0.20; ctx.fillStyle = '#ef5350'; ctx.fillRect(left, riskTop, right - left, riskBottom - riskTop);
-      ctx.globalAlpha = 0.20; ctx.fillStyle = '#26a69a'; ctx.fillRect(left, rewardTop, right - left, rewardBottom - rewardTop);
-      ctx.globalAlpha = 1; ctx.strokeStyle = color; ctx.setLineDash([5, 4]);
-      ctx.beginPath(); ctx.moveTo(left, yEntry); ctx.lineTo(right, yEntry); ctx.stroke();
+      ctx.globalAlpha *= 0.20; ctx.fillStyle = '#ef5350'; ctx.fillRect(left, riskTop, right - left, riskBottom - riskTop);
+      ctx.fillStyle = '#26a69a'; ctx.fillRect(left, rewardTop, right - left, rewardBottom - rewardTop);
+      ctx.globalAlpha = opacity; ctx.setLineDash([5, 4]);
+      const lines = [
+        { y: yEntry, color: color, label: 'E' },
+        { y: yStop, color: '#ef5350', label: 'SL' },
+        { y: yTarget, color: '#26a69a', label: 'TP' },
+      ];
+      for (const line of lines) {
+        ctx.strokeStyle = line.color;
+        ctx.beginPath(); ctx.moveTo(left, line.y); ctx.lineTo(right, line.y); ctx.stroke();
+      }
       ctx.setLineDash(dashPatternFor(d));
       ctx.restore();
-      const risk = Math.abs(pts[0].price - pts[1].price);
-      const reward = Math.abs(pts[2].price - pts[0].price);
-      const rr = risk > 0 ? reward / risk : 0;
-      ctx.fillStyle = color; ctx.font = '10px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
-      ctx.fillText(`${d.type === 'long_position' ? 'Long' : 'Short'} · R:R ${rr.toFixed(2)}`, left + 4, Math.max(12, Math.min(a.timeY - 4, Math.min(rewardTop, riskTop) - 3)));
+
+      const labelWidth = 190;
+      const labelHeight = stats.valid ? 66 : 34;
+      const labelX = Math.max(4, Math.min(a.w - labelWidth - 4, right + 8));
+      const labelY = Math.max(4, Math.min(a.timeY - labelHeight - 4, Math.min(riskTop, rewardTop) - labelHeight - 8));
+      ctx.save();
+      ctx.fillStyle = 'rgba(8, 14, 12, 0.90)';
+      ctx.strokeStyle = stats.valid ? '#3b6f63' : '#ef5350';
+      ctx.lineWidth = 1;
+      ctx.fillRect(labelX, labelY, labelWidth, labelHeight);
+      ctx.strokeRect(labelX + 0.5, labelY + 0.5, labelWidth - 1, labelHeight - 1);
+      ctx.font = '700 10px ui-sans-serif, system-ui, sans-serif';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.fillStyle = stats.valid ? '#d8fff1' : '#ffb4ad';
+      ctx.fillText(`${stats.direction} · R:R ${stats.valid ? '1:' + stats.rr.toFixed(2) : '—'}`, labelX + 7, labelY + 6);
+      ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
+      ctx.fillStyle = '#c4d1cd';
+      if (stats.valid) {
+        ctx.fillText(`Entry ${formatPrice(stats.entry, dec)}   SL ${formatPrice(stats.stop, dec)}`, labelX + 7, labelY + 23);
+        ctx.fillText(`TP ${formatPrice(stats.target, dec)}   Risk ${formatPrice(stats.risk, dec)}`, labelX + 7, labelY + 38);
+        ctx.fillText(`Reward ${formatPrice(stats.reward, dec)}`, labelX + 7, labelY + 53);
+      } else {
+        ctx.fillText(stats.risk <= 0 ? 'Invalid setup: stop must be beyond entry' : 'Invalid setup: target must be beyond entry', labelX + 7, labelY + 23);
+      }
+      ctx.restore();
       return;
     }
     if (pts.length < 2) return;
@@ -4037,6 +4113,8 @@ function renderDrawMgr() {
       ? (d.text || 'Text').split('\n')[0]
       : d.type === 'horizontal'
         ? formatPrice(pts[0] ? pts[0].price : null, decimals)
+        : (d.type === 'long_position' || d.type === 'short_position') && pts.length >= 3
+          ? `${formatPrice(pts[0].price, decimals)} · SL ${formatPrice(pts[1].price, decimals)} · TP ${formatPrice(pts[2].price, decimals)} · R:R ${riskRewardStats(d).valid ? '1:' + riskRewardStats(d).rr.toFixed(2) : '—'}`
         : `${formatPrice(pts[0] ? pts[0].price : null, decimals)} → ${formatPrice(pts[1] ? pts[1].price : null, decimals)}`;
     const selected = d.id === state.selectedId;
     return el('div', { class: 'dmrow' + (selected ? ' sel' : '') },
