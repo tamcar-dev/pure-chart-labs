@@ -226,7 +226,7 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, onDrawingCreated
         b: { time: targetTime, price: stop.price },
         c: { time: targetTime, price: target.price },
       }
-      updateView((v) => ({ history: commit(v.history, [...v.history.present, saved]), selectedId: null }))
+      updateView((v) => ({ history: commit(v.history, [...v.history.present, saved]), selectedId: saved.id }))
       onDrawingCreated?.()
       return
     }

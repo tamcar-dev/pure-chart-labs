@@ -46,13 +46,12 @@ async function drawTwoPoints(fx1 = .3, fy1 = .35, fx2 = .65, fy2 = .65, i = 0) {
     return entry && JSON.parse(entry[1]).length > 0
   })
 }
-async function drawThreePoints(entry, stop, target) {
+async function drawPositionOnce(entry) {
   await clickAt(await at(entry[0], entry[1]))
-  await clickAt(await at(stop[0], stop[1]))
-  await clickAt(await at(target[0], target[1]))
   await page.waitForFunction(() => {
     const entry = Object.entries(localStorage).find(([key]) => key.startsWith('pcl-drawings:v3:'))
-    return entry && JSON.parse(entry[1]).length === 1
+    const drawing = entry && JSON.parse(entry[1])[0]
+    return drawing && drawing.type === 'position'
   })
 }
 async function test(name, fn) {
@@ -154,16 +153,18 @@ await test('Text tool places an editable text annotation', async () => {
   expect((await storedDrawings())[0].label === 'Wait for breakout', 'text annotation was not saved')
 })
 
-await test('Long Position creates a persisted overlay with a calculated risk/reward ratio', async () => {
+await test('Long Position is placed in one click with separate editable default levels', async () => {
   await fresh(); await tool('Long Position').click()
-  await drawThreePoints([.40,.48], [.40,.66], [.64,.28])
+  await drawPositionOnce([.40,.48])
   const drawing = (await storedDrawings())[0]
   const risk = Math.abs(drawing.a.price - drawing.b.price)
   const reward = Math.abs(drawing.c.price - drawing.a.price)
   expect(drawing.type === 'position' && drawing.direction === 'long', 'expected a persisted Long Position')
-  expect(drawing.b.price < drawing.a.price && drawing.c.price > drawing.a.price, 'Long stop/target levels are on the wrong sides of entry')
-  expect(drawing.b.time === drawing.c.time && risk > 0 && reward > 0 && Number.isFinite(reward / risk), 'position anchors or reward/risk ratio are invalid')
+  expect(drawing.b.price < drawing.a.price && drawing.c.price > drawing.a.price, 'Long stop/target levels did not start separated on the correct sides of entry')
+  expect(drawing.b.time === drawing.c.time && drawing.b.time > drawing.a.time && risk > 0 && reward > 0 && Number.isFinite(reward / risk), 'position anchors or reward/risk ratio are invalid')
   expect(await card().locator('.canvas-chart').getAttribute('data-position-count') === '1', 'canvas did not render the position overlay')
+  await page.waitForFunction((id) => document.querySelector('.canvas-chart')?.dataset.selectedDrawing === id, drawing.id)
+  expect(await card().locator('.canvas-chart').getAttribute('data-selected-drawing') === drawing.id, 'new position was not selected with editable handles')
   await page.keyboard.press('Control+z')
   await page.waitForFunction(() => {
     const entry = Object.entries(localStorage).find(([key]) => key.startsWith('pcl-drawings:v3:'))
@@ -179,14 +180,17 @@ await test('Long Position creates a persisted overlay with a calculated risk/rew
   expect((await storedDrawings())[0].direction === 'long', 'Long Position did not persist after reload')
 })
 
-await test('Short Position has inverse stop/target levels and editable stop with undo', async () => {
+await test('Short Position is placed in one click and its stop handle is editable with undo', async () => {
   await fresh(); await tool('Short Position').click()
-  await drawThreePoints([.40,.48], [.40,.28], [.64,.68])
+  await drawPositionOnce([.40,.48])
   const before = (await storedDrawings())[0]
   expect(before.type === 'position' && before.direction === 'short', 'expected a persisted Short Position')
-  expect(before.b.price > before.a.price && before.c.price < before.a.price, 'Short stop/target levels are on the wrong sides of entry')
-  await page.locator('.iconbtn[title="Cursor"]').click()
-  const handle = await at(.64,.28), destination = await at(.64,.22)
+  expect(before.b.price > before.a.price && before.c.price < before.a.price, 'Short stop/target levels did not start separated on the correct sides of entry')
+  const box = await chartBox()
+  const entry = await at(.40,.48)
+  const levelGap = Math.max(24, Math.min(56, (box.height - 27) * .075))
+  const handle = { x: entry.x + 64, y: entry.y - levelGap }
+  const destination = { x: handle.x, y: handle.y - 12 }
   await page.mouse.move(handle.x, handle.y); await page.mouse.down()
   await page.mouse.move(destination.x, destination.y, { steps: 8 }); await page.mouse.up()
   await page.waitForFunction((original) => {

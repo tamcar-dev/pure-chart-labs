@@ -514,33 +514,23 @@ const ChartCanvas = forwardRef(function ChartCanvas(
     const { timestamp: ts, price } = snapped;
     if (tool === 'long_position' || tool === 'short_position') {
       const point = { timestamp: ts, price };
-      const progress = drawInProgressRef.current;
-      if (!progress) {
-        const { hi, lo } = visiblePriceRange();
-        const plot = area();
-        const priceGap = Math.abs(hi - lo) * (Math.max(24, Math.min(56, plot.h * 0.075)) / Math.max(1, plot.h));
-        const candles = candlesRef.current;
-        const interval = candles.length > 1
-          ? Math.abs(candles[candles.length - 1].timestamp - candles[candles.length - 2].timestamp)
-          : 60_000;
-        const defaults = createDefaultPositionPoints(
-          tool === 'long_position' ? 'long' : 'short',
-          point,
-          priceGap,
-          Math.max(1, interval) * 8
-        );
-        drawInProgressRef.current = createDrawing(tool, defaults || [{ ...point }, { ...point }, { ...point }]);
-        positionStageRef.current = 1;
-      } else if (positionStageRef.current === 1) {
-        progress.points[1] = point;
-        positionStageRef.current = 2;
-      } else {
-        progress.points[2] = point;
-        progress.points[1] = { ...progress.points[1], timestamp: ts };
-        onAddDrawingRef.current?.(progress);
-        drawInProgressRef.current = null;
-        positionStageRef.current = 0;
-      }
+      const { hi, lo } = visiblePriceRange();
+      const plot = area();
+      const priceGap = Math.abs(hi - lo) * (Math.max(24, Math.min(56, plot.h * 0.075)) / Math.max(1, plot.h));
+      const candles = candlesRef.current;
+      const interval = candles.length > 1
+        ? Math.abs(candles[candles.length - 1].timestamp - candles[candles.length - 2].timestamp)
+        : 60_000;
+      const defaults = createDefaultPositionPoints(
+        tool === 'long_position' ? 'long' : 'short',
+        point,
+        priceGap,
+        Math.max(1, interval) * 8
+      );
+      if (!defaults) return;
+      onAddDrawingRef.current?.(createDrawing(tool, defaults));
+      drawInProgressRef.current = null;
+      positionStageRef.current = 0;
       drawDragRef.current = null;
       scheduleDraw();
       return;
