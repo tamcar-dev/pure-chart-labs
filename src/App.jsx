@@ -46,6 +46,51 @@ function writeDrawings(key, items) {
   catch (e) { console.warn('Drawing save failed', e); return false }
 }
 
+function PwaControls() {
+  const [installPrompt, setInstallPrompt] = useState(null)
+  const [updateReady, setUpdateReady] = useState(false)
+  const [online, setOnline] = useState(() => navigator.onLine)
+
+  useEffect(() => {
+    const onInstallable = (event) => setInstallPrompt(event.detail)
+    const onInstalled = () => setInstallPrompt(null)
+    const onUpdate = () => setUpdateReady(true)
+    const onOnline = () => setOnline(true)
+    const onOffline = () => setOnline(false)
+    window.addEventListener('pwa:installable', onInstallable)
+    window.addEventListener('pwa:installed', onInstalled)
+    window.addEventListener('pwa:update-ready', onUpdate)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    return () => {
+      window.removeEventListener('pwa:installable', onInstallable)
+      window.removeEventListener('pwa:installed', onInstalled)
+      window.removeEventListener('pwa:update-ready', onUpdate)
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+    }
+  }, [])
+
+  const install = async () => {
+    if (!installPrompt) return
+    await installPrompt.prompt()
+    setInstallPrompt(null)
+  }
+  const update = () => {
+    navigator.serviceWorker?.controller?.postMessage({ type: 'SKIP_WAITING' })
+    setUpdateReady(false)
+    window.location.reload()
+  }
+
+  return <div className="pwa-controls">
+    <span className={`network-status ${online ? 'online' : 'offline'}`} title={online ? 'Online: live market data available' : 'Offline: cached charts available'}>
+      <i /> {online ? 'ONLINE' : 'OFFLINE'}
+    </span>
+    {installPrompt && <button className="navbtn pwa-install" onClick={install}>Install app</button>}
+    {updateReady && <button className="navbtn pwa-update" onClick={update}>Update app</button>}
+  </div>
+}
+
 function ChartPanel({ panel, markets, onChange, onRemove, tool, onDrawingCreated }) {
   const canvasRef = useRef(null)
   const barsRef = useRef([])
@@ -404,6 +449,7 @@ export default function App(){
       <button className="navbtn" onClick={addChart}>＋ Add chart</button>
       <button className="navbtn" onClick={()=>fileRef.current?.click()}>⇧ Import CSV</button>
       <input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={importCSV}/>
+      <PwaControls />
       <button className="iconbtn" onClick={()=>setTool(null)} title="Cursor">⌖</button>
       <span className="status"><i className="online"/> LOCAL-FIRST</span>
     </header>
