@@ -50,6 +50,7 @@ function PwaControls() {
   const [installPrompt, setInstallPrompt] = useState(null)
   const [updateReady, setUpdateReady] = useState(false)
   const [online, setOnline] = useState(() => navigator.onLine)
+  const [standalone, setStandalone] = useState(() => window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true)
 
   useEffect(() => {
     const onInstallable = (event) => setInstallPrompt(event.detail)
@@ -83,6 +84,7 @@ function PwaControls() {
   }
 
   return <div className="pwa-controls">
+    {standalone && <span className="pwa-installed" title="Running as an installed app">INSTALLED</span>}
     <span className={`network-status ${online ? 'online' : 'offline'}`} title={online ? 'Online: live market data available' : 'Offline: cached charts available'}>
       <i /> {online ? 'ONLINE' : 'OFFLINE'}
     </span>

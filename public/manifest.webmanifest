@@ -11,6 +11,15 @@
   "background_color": "#090d12",
   "theme_color": "#090d12",
   "categories": ["finance", "productivity"],
+  "prefer_related_applications": false,
+  "shortcuts": [
+    {
+      "name": "Open chart workspace",
+      "short_name": "Charts",
+      "url": "/",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
   "icons": [
     {
       "src": "/icons/icon-192.png",
