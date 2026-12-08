@@ -1,6 +1,6 @@
 {
   "private": true,
   "scripts": {
-    "build": "mkdir -p dist && cp index.html dist/index.html"
+    "build": "rm -rf dist && mkdir -p dist/icons && cp index.html public/manifest.webmanifest public/sw.js dist/ && cp -R public/icons/. dist/icons/"
   }
 }
