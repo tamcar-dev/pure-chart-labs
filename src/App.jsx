@@ -64,6 +64,7 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
   const [isPlaying,setIsPlaying] = useState(false)
   const [replayStartInput,setReplayStartInput] = useState('')
   const [store,setStore] = useState(null)
+  const historyReadyRef = useRef(false)
   const editBaseRef = useRef(null)
 
   // Drawings are shared across timeframes for this chart and market, anchored to time/price.
@@ -105,6 +106,7 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
   // Existing Deriv data and IndexedDB cache are kept intact; only the canvas adapter converts epoch seconds to ms.
   useEffect(() => {
     let cancelled = false
+    historyReadyRef.current = false
     barsRef.current = []
     setBars([])
     setFormingIndex(-1)
@@ -133,6 +135,7 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
       onStatus: (next) => { if (!cancelled) setStatus(next) },
       onCandles: (incoming) => {
         if (cancelled || !incoming.length) return
+        historyReadyRef.current = true
         const map = new Map(barsRef.current.map((bar) => [bar.time, bar]))
         incoming.forEach((bar) => map.set(bar.time, bar))
         const next = [...map.values()].sort((a,b) => a.time-b.time).slice(-CANDLE_HISTORY_LIMIT)
@@ -143,7 +146,9 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
         if (next.length) setPrice(next.at(-1).close)
       },
       onTick: (tick) => {
-        if (cancelled || !Number.isFinite(tick.price)) return
+        // Do not let a live tick render as a one-candle chart while the new
+        // timeframe is still synchronizing its historical bars.
+        if (cancelled || !historyReadyRef.current || !Number.isFinite(tick.price)) return
         const start = Math.floor(tick.time / panel.tf) * panel.tf
         const nextBars = [...barsRef.current]
         const last = nextBars.at(-1)
@@ -427,7 +432,7 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
         decimals={priceDecimals}
         gridVisible={true}
         formingIndex={visibleFormingIndex}
-        emptyMessage={!loaded ? 'Loading candles…' : status !== 'connected' ? 'No cached history. Check connection or import a CSV.' : 'Waiting for Deriv market data…'}
+        emptyMessage={!loaded ? 'Loading candles…' : status === 'syncing history' ? 'Loading candle history…' : status !== 'connected' ? 'No cached history. Check connection or import a CSV.' : 'Waiting for Deriv market data…'}
         activeTool={activeTool}
         replaySelecting={replayMode === 'SELECT'}
         onSelectReplayPoint={startReplayAtPoint}

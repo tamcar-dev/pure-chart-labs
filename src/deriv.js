@@ -118,7 +118,7 @@ export function connectDeriv({symbol,granularity,onCandles,onTick,onStatus}) {
     onStatus(attempt?'reconnecting':'connecting')
     try{ws=new WebSocket(WS_URL)}catch(e){scheduleRetry();return}
     ws.onopen=async()=>{
-      attempt=0;onStatus('connected')
+      attempt=0;onStatus('syncing history')
       try{
         let end='latest',loaded=0,lastOldest=Infinity
         while(!stopped&&loaded<sourceHistoryLimit){
@@ -166,6 +166,7 @@ export function connectDeriv({symbol,granularity,onCandles,onTick,onStatus}) {
           }catch(error){console.warn('Recent 8H candle aggregation was unavailable; keeping native history',error)}
         }
         if(!stopped)send({ticks:symbol,subscribe:1})
+        if(!stopped)onStatus('connected')
       }catch(error){
         if(!stopped)onStatus(`history error: ${error.message}`)
       }
