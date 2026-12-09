@@ -256,6 +256,62 @@ button:disabled {
   overflow: auto;
 }
 
+.workspace-empty {
+  grid-column: 1 / -1;
+  display: grid;
+  place-items: center;
+  min-height: 180px;
+  padding: 24px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+  background: var(--bg);
+}
+
+.window-taskbar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 4px 8px;
+  overflow-x: auto;
+  border-top: 1px solid var(--border);
+  background: #101710;
+  flex-shrink: 0;
+}
+
+.taskbar-label {
+  flex: 0 0 auto;
+  color: var(--faint);
+  font: 8px ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: .08em;
+}
+
+.window-tab {
+  flex: 0 0 auto;
+  max-width: 260px;
+  overflow: hidden;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #151d15;
+  color: var(--muted);
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.window-tab:hover,
+.window-tab.active {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.window-tab.minimized {
+  color: var(--accent);
+  background: #1b2418;
+}
+
 .chart-grid.count-1 {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -300,6 +356,11 @@ button:disabled {
   font-size: 10px;
   color: #d0d8cd;
   text-overflow: ellipsis;
+}
+
+.window-btn {
+  min-width: 24px;
+  color: var(--muted);
 }
 
 .mini-status {
@@ -632,6 +693,10 @@ button:disabled {
   .chart-card-head select {
     max-width: 48%;
     font-size: 9px;
+  }
+
+  .window-tab {
+    max-width: 210px;
   }
 
   .chart-control-row {

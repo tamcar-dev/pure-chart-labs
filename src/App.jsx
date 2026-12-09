@@ -46,7 +46,7 @@ function writeDrawings(key, items) {
   catch (e) { console.warn('Drawing save failed', e); return false }
 }
 
-function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onActivate, onDrawingCreated }) {
+function ChartPanel({ panel, markets, onChange, onRemove, onMinimize, tool, activePanel, onActivate, onDrawingCreated }) {
   const canvasRef = useRef(null)
   const timeframeStripRef = useRef(null)
   const barsRef = useRef([])
@@ -310,6 +310,7 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
       <span className={`mini-status ${status==='connected'?'ok':''}`} aria-label={`Connection ${status}`}>{status.toUpperCase()}</span>
       <span className="head-price" title={mode === 'REPLAY' ? 'Replay candle close' : 'Latest price'}>{headerPrice==null?'—':headerPrice.toLocaleString(undefined,{minimumFractionDigits:priceDecimals??0,maximumFractionDigits:priceDecimals??5})}</span>
       <button className="tiny-btn" onClick={()=>canvasRef.current?.goToLatest()} title="Go to latest candle">Latest</button>
+      <button className="tiny-btn window-btn" onClick={()=>onMinimize(panel.id)} title="Minimize chart window" aria-label={`Minimize ${label} chart`}>—</button>
     </div>
     <div className="chart-control-row">
       <div ref={timeframeStripRef} className="chart-timeframes" role="group" aria-label={`Timeframe for ${label}`}>
@@ -383,6 +384,9 @@ export default function App(){
   },[])
   const addChart=()=>{const next=makePanel(activePanel?.symbol||'R_75');setPanels((p)=>[...p,next]);setActivePanelId(next.id)}
   const updatePanel=(next)=>setPanels((p)=>p.map((x)=>x.id===next.id?next:x))
+  const minimizePanel=(id)=>setPanels((p)=>p.map((panel)=>panel.id===id?{...panel,minimized:true}:panel))
+  const restorePanel=(id)=>{setPanels((p)=>p.map((panel)=>panel.id===id?{...panel,minimized:false}:panel));setActivePanelId(id)}
+  const removePanel=(id)=>setPanels((p)=>p.length>1?p.filter((x)=>x.id!==id):p.map((x)=>x.id===id?{...x,minimized:false}:x))
   const importCSV=async (e)=>{
     const file=e.target.files?.[0];if(!file)return
     try{
@@ -415,9 +419,18 @@ export default function App(){
       <span className="tool-hint">{tool==='long'||tool==='short'?'Click Entry, Stop, Target · Esc cancels · ⌖ returns to cursor':tool?'Drag or click two points · Esc cancels · ⌖ returns to cursor':'Cursor: select/move drawings · Delete removes selected · Ctrl+Z undoes'}</span>
       {csvMessage&&<span className="csv-message">{csvMessage}</span>}
     </div>
-    <section className={`workspace chart-grid count-${Math.min(panels.length,4)}`}>
-      {panels.map((panel)=><ChartPanel key={panel.id} panel={panel} markets={markets} onChange={updatePanel} onRemove={(id)=>setPanels((p)=>p.length>1?p.filter((x)=>x.id!==id):p)} tool={panel.id===activePanel?.id?tool:null} activePanel={panel.id===activePanel?.id} onActivate={setActivePanelId} onDrawingCreated={()=>setTool(null)}/>) }
+    <section className={`workspace chart-grid count-${Math.min(Math.max(1,panels.filter((panel)=>!panel.minimized).length),4)}`}>
+      {panels.filter((panel)=>!panel.minimized).map((panel)=><ChartPanel key={panel.id} panel={panel} markets={markets} onChange={updatePanel} onRemove={removePanel} onMinimize={minimizePanel} tool={panel.id===activePanel?.id?tool:null} activePanel={panel.id===activePanel?.id} onActivate={setActivePanelId} onDrawingCreated={()=>setTool(null)}/>) }
+      {!panels.some((panel)=>!panel.minimized)&&<div className="workspace-empty">All chart windows are minimized. Restore one from the taskbar below.</div>}
     </section>
+    <nav className="window-taskbar" aria-label="Chart windows">
+      <span className="taskbar-label">WINDOWS</span>
+      {panels.map((panel)=>{
+        const market=markets.find((item)=>item.symbol===panel.symbol)
+        const name=market?.display_name||panel.symbol
+        return <button key={panel.id} className={`window-tab ${panel.id===activePanel?.id?'active':''} ${panel.minimized?'minimized':''}`} onClick={()=>restorePanel(panel.id)} title={panel.minimized?'Restore chart window':'Focus chart window'}>{panel.minimized?'□':'▣'} {name} · {TIMEFRAMES.find((x)=>x[1]===panel.tf)?.[0]||`${panel.tf}s`}</button>
+      })}
+    </nav>
     <footer className="bottom"><span>PURE CHART LABS · RESEARCH WORKSPACE</span><span>Public market data only · No trade execution · CSV and cached history stay in this browser</span></footer>
   </main>
 }

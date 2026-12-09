@@ -21,7 +21,7 @@ export function loadPanels(storage, makePanel) {
           typeof panel.symbol === 'string' &&
           SUPPORTED_TIMEFRAMES.has(panel.tf)
         )
-        .map(({ id, symbol, tf }) => ({ id, symbol, tf }))
+        .map(({ id, symbol, tf, minimized }) => ({ id, symbol, tf, ...(minimized ? { minimized: true } : {}) }))
       if (valid.length) return valid
     }
   } catch {
@@ -34,7 +34,7 @@ export function savePanels(storage, panels) {
   try {
     storage.setItem(
       PANELS_STORAGE_KEY,
-      JSON.stringify(panels.map(({ id, symbol, tf }) => ({ id, symbol, tf })))
+      JSON.stringify(panels.map(({ id, symbol, tf, minimized }) => ({ id, symbol, tf, ...(minimized ? { minimized: true } : {}) })))
     )
     return true
   } catch {
