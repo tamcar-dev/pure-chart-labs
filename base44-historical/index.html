@@ -1712,20 +1712,25 @@ function ticksToCandles(ticks, granularitySec) {
 }
 
 // Fetch up to `pages` × 1000 candles of one granularity, paginating back from
-// 'latest' (dedup + sort). Fills the local history store layers.
+// 'latest' (dedup + sort). Some Deriv granularities return a short page even
+// when older history exists, so page length alone must not end pagination.
 const HISTORY_PAGE_SIZE = 1000;
 const HISTORY_CANDLE_LIMIT = 10000;
 const HISTORY_PAGES = Math.ceil(HISTORY_CANDLE_LIMIT / HISTORY_PAGE_SIZE);
+const HISTORY_CACHE_VERSION = 2;
 async function fetchLayer(code, granularity, pages, socket) {
   let all = [];
   for (let page = 0; page < pages; page++) {
     const end = all.length ? String(Math.floor(all[0].timestamp / 1000) - 1) : 'latest';
     const arr = await fetchCandlesPage(code, granularity, end, HISTORY_PAGE_SIZE, socket);
     if (!arr || !arr.length) break;
+    const oldestBefore = all.length ? all[0].timestamp : Infinity;
     const byTs = new Map(all.map((c) => [c.timestamp, c]));
     for (const c of arr) byTs.set(c.timestamp, c);
     all = [...byTs.values()].sort((a, b) => a.timestamp - b.timestamp);
-    if (arr.length < HISTORY_PAGE_SIZE) break; // exchange history exhausted
+    // A page can be short while older candles are still available. Stop only
+    // when the gateway returns no candle older than the current oldest one.
+    if (all.length && all[0].timestamp >= oldestBefore) break;
   }
   return all;
 }
@@ -1814,7 +1819,8 @@ class DerivFeed {
     // symbol/timeframe open. Stale or empty caches get one small refresh.
     const cacheAge = this.store.savedAt ? Date.now() - this.store.savedAt : Infinity;
     const hasFullMinuteHistory = (this.store.m1 || []).length >= HISTORY_CANDLE_LIMIT;
-    if (this.store.hasAny() && hasFullMinuteHistory && cacheAge >= 0 && cacheAge < 30 * 60 * 1000) return;
+    const cacheIsBackfilled = this.store.historyVersion >= HISTORY_CACHE_VERSION;
+    if (this.store.hasAny() && hasFullMinuteHistory && cacheIsBackfilled && cacheAge >= 0 && cacheAge < 30 * 60 * 1000) return;
     const [m1, h1, d1, ticks] = await Promise.all([
       fetchLayer(code, 60, HISTORY_PAGES, sock),
      fetchLayer(code, 3600, HISTORY_PAGES, sock),
@@ -1830,6 +1836,7 @@ class DerivFeed {
       this.store.applyTick({ timestamp: t.timestamp, price: t.price, symbol: code });
     }
     this.store.rebuildRecentHourlyFromMinutes();
+    this.store.historyVersion = HISTORY_CACHE_VERSION;
   }
 
   // Derive the target series from the local store and swap in a fresh engine.
@@ -2018,6 +2025,7 @@ class HistStore {
     this.ticks = [];  // recent raw ticks {timestamp, price} — sub-minute TFs
     this.lastTick = null;
     this.savedAt = null;
+    this.historyVersion = 0;
     this._saveTimer = null;
   }
 
@@ -2030,10 +2038,11 @@ class HistStore {
     this.ticks = arr(rec.ticks).slice(-HIST_TICK_CAP);
     this.lastTick = rec.lastTick || null;
     this.savedAt = Number.isFinite(rec.savedAt) ? rec.savedAt : null;
+    this.historyVersion = Number.isFinite(rec.historyVersion) ? rec.historyVersion : 0;
   }
 
   serialize() {
-    return { m1: this.m1, h1: this.h1, d1: this.d1, ticks: this.ticks, lastTick: this.lastTick, savedAt: this.savedAt || Date.now() };
+    return { m1: this.m1, h1: this.h1, d1: this.d1, ticks: this.ticks, lastTick: this.lastTick, savedAt: this.savedAt || Date.now(), historyVersion: this.historyVersion };
   }
 
   static async loadFrom(code) {
