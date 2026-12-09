@@ -10,20 +10,24 @@ export function getBrowserStorage() {
   }
 }
 
+export function parsePanels(parsed, makePanel) {
+  if (!Array.isArray(parsed) || parsed.length === 0) return null
+  const valid = parsed
+    .filter(panel =>
+      panel &&
+      typeof panel.id === 'string' && panel.id !== '' &&
+      typeof panel.symbol === 'string' &&
+      SUPPORTED_TIMEFRAMES.has(panel.tf)
+    )
+    .map(({ id, symbol, tf, minimized }) => ({ id, symbol, tf, ...(minimized ? { minimized: true } : {}) }))
+  return valid.length ? valid : null
+}
+
 export function loadPanels(storage, makePanel) {
   try {
     const parsed = JSON.parse(storage.getItem(PANELS_STORAGE_KEY) || 'null')
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      const valid = parsed
-        .filter(panel =>
-          panel &&
-          typeof panel.id === 'string' && panel.id !== '' &&
-          typeof panel.symbol === 'string' &&
-          SUPPORTED_TIMEFRAMES.has(panel.tf)
-        )
-        .map(({ id, symbol, tf }) => ({ id, symbol, tf }))
-      if (valid.length) return valid
-    }
+    const valid = parsePanels(parsed, makePanel)
+    if (valid) return valid
   } catch {
     // Corrupt JSON or unavailable storage: fall through to the default panel
   }
@@ -34,7 +38,7 @@ export function savePanels(storage, panels) {
   try {
     storage.setItem(
       PANELS_STORAGE_KEY,
-      JSON.stringify(panels.map(({ id, symbol, tf }) => ({ id, symbol, tf })))
+      JSON.stringify(panels.map(({ id, symbol, tf, minimized }) => ({ id, symbol, tf, ...(minimized ? { minimized: true } : {}) })))
     )
     return true
   } catch {

@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import ChartCanvas from './ChartCanvas'
 import { connectDeriv, fetchActiveSymbols, MARKET_FALLBACKS, CANDLE_HISTORY_LIMIT } from './deriv'
-import { loadCandles, saveCandles } from './db'
+import { loadCandles, loadWorkspaceValue, saveCandles, saveWorkspaceValue } from './db'
 import { parseCandleCSV } from './csv'
-import { getBrowserStorage, loadPanels, savePanels } from './panels'
+import { getBrowserStorage, loadPanels, parsePanels, savePanels } from './panels'
 import { calculatePositionMetrics, commit, createHistory, drawingsStorageKey, parseStoredDrawings, redo, undo } from './drawings'
 
 const TIMEFRAMES = [
@@ -42,11 +42,11 @@ function readDrawings(key, panelId, symbol) {
   } catch { return [] }
 }
 function writeDrawings(key, items) {
-  try { localStorage.setItem(key, JSON.stringify(items)); return true }
+  try { localStorage.setItem(key, JSON.stringify(items)); saveWorkspaceValue(`drawings:${key}`, items).catch(() => {}); return true }
   catch (e) { console.warn('Drawing save failed', e); return false }
 }
 
-function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onActivate, onDrawingCreated, workspaceReplay, onWorkspaceReplayBegin, onWorkspaceReplayStartAt, onWorkspaceReplayStartDate, onWorkspaceReplayRecent, onWorkspaceReplayStep, onWorkspaceReplayStepBack, onWorkspaceReplayTogglePlay, onWorkspaceReplayExit, onReplayDataRange }) {
+function ChartPanel({ panel, markets, onChange, onRemove, onMinimize, tool, activePanel, onActivate, onDrawingCreated, workspaceReplay, onWorkspaceReplayBegin, onWorkspaceReplayStartAt, onWorkspaceReplayStartDate, onWorkspaceReplayRecent, onWorkspaceReplayStep, onWorkspaceReplayStepBack, onWorkspaceReplayTogglePlay, onWorkspaceReplayExit, onReplayDataRange }) {
   const canvasRef = useRef(null)
   const timeframeStripRef = useRef(null)
   const barsRef = useRef([])
@@ -87,6 +87,20 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
   useEffect(() => {
     if (store?.key === ctxKey) writeDrawings(ctxKey, store.history.present)
   }, [store, ctxKey])
+
+  useEffect(() => {
+    let alive = true
+    loadWorkspaceValue(`drawings:${ctxKey}`).then((items) => {
+      if (!alive || !Array.isArray(items) || items.length === 0) return
+      setStore((current) => {
+        const base = current?.key === ctxKey
+          ? current
+          : { key: ctxKey, history: createHistory(readDrawings(ctxKey, panel.id, panel.symbol)), selectedId: null }
+        return base.history.present.length === 0 ? { ...base, history: createHistory(items) } : base
+      })
+    }).catch(() => {})
+    return () => { alive = false }
+  }, [ctxKey])
 
   const selectedMarket = markets.find((m) => m.symbol === panel.symbol)
   const label = selectedMarket?.display_name || panel.symbol
@@ -388,6 +402,7 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
       <span className={`mini-status ${status==='connected'?'ok':''}`} aria-label={`Connection ${status}`}>{status.toUpperCase()}</span>
       <span className="head-price" title={mode === 'REPLAY' ? 'Replay candle close' : 'Latest price'}>{headerPrice==null?'—':headerPrice.toLocaleString(undefined,{minimumFractionDigits:priceDecimals??0,maximumFractionDigits:priceDecimals??5})}</span>
       <button className="tiny-btn" onClick={()=>canvasRef.current?.goToLatest()} title="Go to latest candle">Latest</button>
+      <button className="tiny-btn window-btn" onClick={()=>onMinimize(panel.id)} title="Minimize chart window" aria-label={`Minimize ${label} chart`}>—</button>
       {view.selectedId && (() => {
         const selected = view.history.present.find((drawing) => drawing.id === view.selectedId)
         return selected?.type === 'position' ? <button className={`tiny-btn ${selected.ratioLock ? 'selected' : ''}`} onClick={()=>togglePositionRatioLock(selected.id)} title="Lock or unlock the current risk/reward ratio">{selected.ratioLock ? 'R:R locked' : 'Lock R:R'}</button> : null
@@ -458,6 +473,7 @@ function ChartPanel({ panel, markets, onChange, onRemove, tool, activePanel, onA
 export default function App(){
   const [markets,setMarkets]=useState(MARKET_FALLBACKS)
   const [panels,setPanels]=useState(() => loadPanels(getBrowserStorage(), makePanel))
+  const [workspaceHydrated,setWorkspaceHydrated]=useState(false)
   const [activePanelId,setActivePanelId]=useState(null)
   const [tool,setTool]=useState(null),[marketStatus,setMarketStatus]=useState('Loading markets…')
   const [csvMessage,setCsvMessage]=useState('')
@@ -465,7 +481,20 @@ export default function App(){
   const replayRangesRef=useRef(new Map())
   const [replayRangeVersion,setReplayRangeVersion]=useState(0)
   const fileRef=useRef(null)
-  useEffect(()=>{ savePanels(getBrowserStorage(), panels) },[panels])
+  useEffect(()=>{
+    let alive=true
+    loadWorkspaceValue('panels').then((value)=>{
+      const restored=parsePanels(value, makePanel)
+      if (alive && restored) setPanels(restored)
+      if (alive) setWorkspaceHydrated(true)
+    }).catch(()=>{ if (alive) setWorkspaceHydrated(true) })
+    return()=>{alive=false}
+  },[])
+  useEffect(()=>{
+    if (!workspaceHydrated) return
+    savePanels(getBrowserStorage(), panels)
+    saveWorkspaceValue('panels', panels).catch((error)=>console.warn('Workspace save failed', error))
+  },[panels,workspaceHydrated])
   const activePanel=panels.find((panel)=>panel.id===activePanelId)||panels[0]
   useEffect(()=>{
     if(activePanel&&!panels.some((panel)=>panel.id===activePanelId))setActivePanelId(activePanel.id)
@@ -528,6 +557,9 @@ export default function App(){
   }, [])
   const addChart=()=>{const next=makePanel(activePanel?.symbol||'R_75');setPanels((p)=>[...p,next]);setActivePanelId(next.id)}
   const updatePanel=(next)=>setPanels((p)=>p.map((x)=>x.id===next.id?next:x))
+  const minimizePanel=(id)=>setPanels((p)=>p.map((panel)=>panel.id===id?{...panel,minimized:true}:panel))
+  const restorePanel=(id)=>{setPanels((p)=>p.map((panel)=>panel.id===id?{...panel,minimized:false}:panel));setActivePanelId(id)}
+  const removePanel=(id)=>setPanels((p)=>p.length>1?p.filter((x)=>x.id!==id):p.map((x)=>x.id===id?{...x,minimized:false}:x))
   const importCSV=async (e)=>{
     const file=e.target.files?.[0];if(!file)return
     try{
@@ -560,9 +592,18 @@ export default function App(){
       <span className="tool-hint">{tool==='long'||tool==='short'?'Click Entry, Stop, Target · Esc cancels · ⌖ returns to cursor':tool==='vertical'||tool==='horizontal'?'Click once to place · Esc cancels · ⌖ returns to cursor':tool?'Drag or click two points · Esc cancels · ⌖ returns to cursor':'Cursor: select/move drawings · Delete removes selected · Ctrl+Z undoes'}</span>
       {csvMessage&&<span className="csv-message">{csvMessage}</span>}
     </div>
-    <section className={`workspace chart-grid count-${Math.min(panels.length,4)}`}>
-      {panels.map((panel)=><ChartPanel key={panel.id} panel={panel} markets={markets} onChange={updatePanel} onRemove={(id)=>setPanels((p)=>p.length>1?p.filter((x)=>x.id!==id):p)} tool={panel.id===activePanel?.id?tool:null} activePanel={panel.id===activePanel?.id} onActivate={setActivePanelId} onDrawingCreated={()=>setTool(null)} workspaceReplay={workspaceReplay} onWorkspaceReplayBegin={beginWorkspaceReplay} onWorkspaceReplayStartAt={startWorkspaceReplayAt} onWorkspaceReplayStartDate={startWorkspaceReplayDate} onWorkspaceReplayRecent={startWorkspaceReplayRecent} onWorkspaceReplayStep={stepWorkspaceReplay} onWorkspaceReplayStepBack={stepBackWorkspaceReplay} onWorkspaceReplayTogglePlay={toggleWorkspaceReplay} onWorkspaceReplayExit={exitWorkspaceReplay} onReplayDataRange={updateReplayRange}/>) }
+    <section className={`workspace chart-grid count-${Math.min(Math.max(1,panels.filter((panel)=>!panel.minimized).length),4)}`}>
+      {panels.filter((panel)=>!panel.minimized).map((panel)=><ChartPanel key={panel.id} panel={panel} markets={markets} onChange={updatePanel} onRemove={removePanel} onMinimize={minimizePanel} tool={panel.id===activePanel?.id?tool:null} activePanel={panel.id===activePanel?.id} onActivate={setActivePanelId} onDrawingCreated={()=>setTool(null)} workspaceReplay={workspaceReplay} onWorkspaceReplayBegin={beginWorkspaceReplay} onWorkspaceReplayStartAt={startWorkspaceReplayAt} onWorkspaceReplayStartDate={startWorkspaceReplayDate} onWorkspaceReplayRecent={startWorkspaceReplayRecent} onWorkspaceReplayStep={stepWorkspaceReplay} onWorkspaceReplayStepBack={stepBackWorkspaceReplay} onWorkspaceReplayTogglePlay={toggleWorkspaceReplay} onWorkspaceReplayExit={exitWorkspaceReplay} onReplayDataRange={updateReplayRange}/>) }
+      {!panels.some((panel)=>!panel.minimized)&&<div className="workspace-empty">All chart windows are minimized. Restore one from the taskbar below.</div>}
     </section>
+    <nav className="window-taskbar" aria-label="Chart windows">
+      <span className="taskbar-label">WINDOWS</span>
+      {panels.map((panel)=>{
+        const market=markets.find((item)=>item.symbol===panel.symbol)
+        const name=market?.display_name||panel.symbol
+        return <button key={panel.id} className={`window-tab ${panel.id===activePanel?.id?'active':''} ${panel.minimized?'minimized':''}`} onClick={()=>restorePanel(panel.id)} title={panel.minimized?'Restore chart window':'Focus chart window'}>{panel.minimized?'□':'▣'} {name} · {TIMEFRAMES.find((x)=>x[1]===panel.tf)?.[0]||`${panel.tf}s`}</button>
+      })}
+    </nav>
     <footer className="bottom"><span>PURE CHART LABS · RESEARCH WORKSPACE</span><span>Public market data only · No trade execution · CSV and cached history stay in this browser</span></footer>
   </main>
 }
