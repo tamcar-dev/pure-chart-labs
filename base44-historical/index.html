@@ -80,7 +80,7 @@
   #tfbar::-webkit-scrollbar { height: 4px; }
   #tfbar::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
   #tfbar::-webkit-scrollbar-track { background: transparent; }
-  #stylePop { position: absolute; z-index: 40; display: flex; flex-direction: column; gap: 7px; padding: 8px 10px; background: color-mix(in srgb, var(--panel) 96%, transparent); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .4); backdrop-filter: blur(6px); }
+  #stylePop { position: absolute; right: 12px; bottom: 12px; z-index: 40; display: flex; flex-direction: column; gap: 7px; max-width: min(380px, calc(100% - 24px)); padding: 8px 10px; background: color-mix(in srgb, var(--panel) 96%, transparent); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .4); backdrop-filter: blur(6px); }
   #stylePop .sprow { display: flex; align-items: center; gap: 5px; }
   #stylePop .spbtn { min-width: 22px; height: 22px; padding: 0 6px; display: flex; align-items: center; justify-content: center; border-radius: 5px; border: 1px solid var(--border); background: transparent; color: var(--muted); font-size: 10.5px; font-weight: 600; cursor: pointer; }
   #stylePop .spbtn:hover { color: var(--text); background: var(--panel2); }
@@ -3072,7 +3072,7 @@ class ChartCanvas {
     ctx.restore();
   }
 
-  // Screen-space anchor of a drawing — positions the floating style popup.
+  // Screen-space anchor of a drawing — retained for chart interaction helpers.
   drawingAnchorScreen(id) {
     const d = (this.p.drawings || []).find((x) => x.id === id);
     if (!d) return null;
@@ -4317,13 +4317,12 @@ function renderStylePopup() {
     pop.innerHTML = '';
     pop.appendChild(buildStylePopContent(d));
   }
-  if (!canvas || !canvas.drawingAnchorScreen) return;
-  const pos = canvas.drawingAnchorScreen(d.id);
-  if (!pos) { pop.remove(); return; }
-  const pw = pop.offsetWidth || 220;
-  const ph = pop.offsetHeight || 90;
-  pop.style.left = Math.max(8, Math.min(pos.x - pw / 2, stage.clientWidth - pw - 8)) + 'px';
-  pop.style.top = Math.max(8, Math.min(pos.y - ph, stage.clientHeight - ph - 8)) + 'px';
+  // Keep properties in a predictable bottom-right location instead of making
+  // the panel jump around as the selected drawing moves or the chart pans.
+  pop.style.left = 'auto';
+  pop.style.top = 'auto';
+  pop.style.right = '12px';
+  pop.style.bottom = '12px';
 }
 
 // Modal editor shown when a text drawing is placed (and for new text notes).
