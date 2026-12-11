@@ -122,6 +122,30 @@
   #tfCustom:focus { color: var(--text); border-color: var(--accent); }
   #tfCustom.bad { border-color: var(--red, #ef5350); color: var(--red, #ef5350); }
 
+  /* ---------- MT5-style asset windows ---------- */
+  #assetWindows { display: flex; align-items: center; gap: 5px; min-height: 38px; padding: 4px 10px; background: color-mix(in srgb, var(--panel) 84%, var(--bg)); border-bottom: 1px solid var(--border); overflow-x: auto; flex: none; scrollbar-width: thin; }
+  #assetWindows:empty { display: none; }
+  .asset-window { display: inline-flex; align-items: center; gap: 5px; flex: none; max-width: 250px; height: 29px; padding: 0 5px 0 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel); color: var(--muted); }
+  .asset-window.active { border-color: var(--accent); color: var(--text); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent); }
+  .asset-window.minimized { opacity: .62; }
+  .asset-window .aw-main { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 2px; }
+  .asset-window .aw-name { max-width: 145px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 650; }
+  .asset-window .aw-tf { color: var(--faint); font-size: 10px; }
+  .asset-window .aw-action { width: 21px; height: 21px; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; color: var(--faint); font-size: 13px; }
+  .asset-window .aw-action:hover { background: var(--panel2); color: var(--text); }
+  .asset-window .aw-close:hover { color: var(--red); }
+  #assetWindows .aw-add { flex: none; width: 27px; height: 27px; border: 1px dashed var(--border-strong); border-radius: 7px; color: var(--muted); font-size: 17px; }
+  #assetWindows .aw-add:hover { background: var(--panel2); color: var(--accent); border-color: var(--accent); }
+  #stage.window-minimized { display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--panel) 34%, var(--bg)); }
+  #stage.window-minimized #chart, #stage.window-minimized #zoomctl, #stage.window-minimized #infoPill, #stage.window-minimized #marketTab, #stage.window-minimized #replayBar, #stage.window-minimized .overlaypanel { visibility: hidden; pointer-events: none; }
+  #stage.window-minimized::after { content: 'All asset windows are minimized — restore one from the window shelf above.'; color: var(--muted); font-size: 12px; letter-spacing: .01em; }
+  #windowRestore { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 30; display: none; padding: 6px 10px; border: 1px solid var(--accent); border-radius: 7px; background: var(--panel); color: var(--accent); font-size: 11px; font-weight: 700; box-shadow: 0 5px 18px rgba(0,0,0,.25); }
+  #stage.window-minimized #windowRestore { display: block; }
+  #app.asset-maximized #topbar, #app.asset-maximized #assetWindows, #app.asset-maximized #banner, #app.asset-maximized #leftbar { display: none; }
+  #app.asset-maximized #mainrow { height: 100vh; }
+  #app.asset-maximized #stage { width: 100vw; }
+  #app.asset-maximized #windowRestore { display: block; }
+
   @media (max-width: 900px) {
     #topbar { gap: 6px; padding-inline: 8px; }
     #tfbar { min-width: 64px; flex-basis: 120px; }
@@ -420,6 +444,7 @@
       <button id="btnTheme" class="tbtn icononly" title="Toggle theme"></button>
       <button id="btnSettings" class="tbtn icononly" title="Settings"><svg class="ic" width="15" height="15" viewBox="0 0 24 24"><path d="M21.67 3.81 20.19 2.33a2.4 2.4 0 0 0-3.4 0L3.7 15.4a2.4 2.4 0 0 0-.62 1.06L2.33 19.9a1 1 0 0 0 1.22 1.22l3.44-.75a2.4 2.4 0 0 0 1.06-.62L21.67 7.21a2.4 2.4 0 0 0 0-3.4Z"/></svg></button>
     </header>
+    <div id="assetWindows" aria-label="Opened asset windows"></div>
 
     <div id="banner" hidden>
       <span id="bannerMsg" class="mono"></span>
@@ -433,6 +458,7 @@
       <aside id="leftbar"></aside>
       <main id="stage">
         <canvas id="chart" tabindex="0"></canvas>
+        <button id="windowRestore" title="Restore asset window">Restore window</button>
         <div id="zoomctl">
           <button data-z="in" title="Zoom in">+</button>
           <button data-z="out" title="Zoom out">&minus;</button>
@@ -3702,6 +3728,10 @@ const state = {
   mgrOpen: false,
   marketOpen: false,
   marketSearch: '',
+  assetWindows: Array.isArray(settings.assetWindows)
+    ? settings.assetWindows.filter((w) => w && typeof w.code === 'string' && w.code).slice(0, 12)
+    : [],
+  assetMaximized: false,
 };
 
 let canvas = null;
@@ -3743,6 +3773,112 @@ function drawingsKey() {
   if (state.mode === 'IMPORTED') return state.dataset ? state.dataset.id : null;
   if (state.mode === 'DEMO') return 'demo';
   return null;
+}
+
+function saveAssetWindows() {
+  settings.assetWindows = state.assetWindows.map((w) => ({
+    code: w.code, name: w.name, source: w.source, pip: w.pip,
+    timeframe: w.timeframe || settings.timeframe, minimized: !!w.minimized,
+  }));
+  Storage.saveSettings(settings);
+}
+
+function assetWindow(code) {
+  return state.assetWindows.find((w) => w.code === code) || null;
+}
+
+function renderAssetWindows() {
+  const shelf = $('#assetWindows');
+  if (!shelf) return;
+  shelf.innerHTML = '';
+  for (const w of state.assetWindows) {
+    const active = state.selectedSymbol && state.selectedSymbol.code === w.code;
+    const main = el('button', {
+      class: 'aw-main', title: `Open ${w.name || w.code}`,
+      onclick: () => activateAssetWindow(w.code),
+    }, el('span', { class: 'aw-name' }, w.name || w.code), el('span', { class: 'aw-tf mono' }, w.timeframe || settings.timeframe));
+    const min = el('button', {
+      class: 'aw-action', title: w.minimized ? 'Restore window' : 'Minimize window',
+      onclick: (e) => { e.stopPropagation(); toggleAssetWindowMinimized(w.code); },
+    }, w.minimized ? '□' : '—');
+    const max = el('button', {
+      class: 'aw-action', title: active && state.assetMaximized ? 'Restore chart' : 'Maximize chart',
+      onclick: (e) => { e.stopPropagation(); activateAssetWindow(w.code); toggleAssetMaximized(); },
+    }, active && state.assetMaximized ? '❐' : '□');
+    const close = el('button', {
+      class: 'aw-action aw-close', title: 'Close asset window',
+      onclick: (e) => { e.stopPropagation(); closeAssetWindow(w.code); },
+    }, '×');
+    shelf.appendChild(el('div', { class: `asset-window${active ? ' active' : ''}${w.minimized ? ' minimized' : ''}` }, main, min, max, close));
+  }
+  shelf.appendChild(el('button', { class: 'aw-add', title: 'Open another asset', onclick: openSymbolPicker }, '+'));
+  $('#app').classList.toggle('asset-maximized', !!state.assetMaximized);
+  const active = state.selectedSymbol && assetWindow(state.selectedSymbol.code);
+  $('#stage').classList.toggle('window-minimized', !!(active && active.minimized));
+}
+
+function ensureAssetWindow(sym) {
+  if (!sym || !sym.code) return null;
+  let w = assetWindow(sym.code);
+  if (!w) {
+    w = { code: sym.code, name: sym.name || sym.code, source: sym.source || 'OPTIONS', pip: sym.pip, timeframe: settings.timeframe, minimized: false };
+    state.assetWindows.push(w);
+  } else {
+    Object.assign(w, { name: sym.name || w.name || sym.code, source: sym.source || w.source, pip: sym.pip || w.pip, minimized: false });
+  }
+  saveAssetWindows();
+  renderAssetWindows();
+  return w;
+}
+
+function activateAssetWindow(code) {
+  const w = assetWindow(code);
+  if (!w) return;
+  w.minimized = false;
+  const sym = (state.derivSymbols || []).find((s) => s.code === code) || { ...w, name: w.name || code };
+  selectSymbol(sym);
+}
+
+function toggleAssetWindowMinimized(code) {
+  const w = assetWindow(code);
+  if (!w) return;
+  w.minimized = !w.minimized;
+  if (w.minimized && state.selectedSymbol && state.selectedSymbol.code === code) {
+    const next = state.assetWindows.find((x) => x.code !== code && !x.minimized);
+    if (next) activateAssetWindow(next.code);
+    else {
+      derivFeed.unload();
+      state.selectedSymbol = null;
+      state.derivData = { candles: [], formingIndex: -1, gaps: [], lastTick: null, sourceLabel: null, construction: null };
+      state.lastTick = null;
+      syncAll();
+    }
+  }
+  saveAssetWindows();
+  renderAssetWindows();
+}
+
+function closeAssetWindow(code) {
+  const wasActive = state.selectedSymbol && state.selectedSymbol.code === code;
+  state.assetWindows = state.assetWindows.filter((w) => w.code !== code);
+  if (wasActive) {
+    const next = state.assetWindows.find((w) => !w.minimized) || state.assetWindows[0];
+    if (next) activateAssetWindow(next.code);
+    else {
+      derivFeed.unload();
+      state.selectedSymbol = null;
+      state.derivData = { candles: [], formingIndex: -1, gaps: [], lastTick: null, sourceLabel: null, construction: null };
+      syncAll();
+    }
+  }
+  saveAssetWindows();
+  renderAssetWindows();
+}
+
+function toggleAssetMaximized() {
+  state.assetMaximized = !state.assetMaximized;
+  renderAssetWindows();
+  setTimeout(() => canvas && canvas.resize && canvas.resize(), 0);
 }
 
 // Drawing ownership follows chart identity (audit fix A): drawings are stored
@@ -3970,6 +4106,12 @@ function setTimeframe(tfLabel) {
     renderTfBar();
   }
   settings.timeframe = tfLabel;
+  const activeWindow = state.selectedSymbol && assetWindow(state.selectedSymbol.code);
+  if (activeWindow) {
+    activeWindow.timeframe = tfLabel;
+    saveAssetWindows();
+    renderAssetWindows();
+  }
   Storage.saveSettings(settings);
   if (state.replay) state.replay = null; // leaving the timeframe ends any replay
   if (state.mode === 'DERIV' && state.selectedSymbol) derivFeed.retarget(tfLabel);
@@ -4753,6 +4895,12 @@ function openSymbolPicker() {
 
 function selectSymbol(sym) {
   if (state.mode !== 'DERIV') state.mode = 'DERIV';
+  const asset = ensureAssetWindow(sym);
+  if (asset && asset.timeframe && asset.timeframe !== settings.timeframe) {
+    settings.timeframe = asset.timeframe;
+    Storage.saveSettings(settings);
+    renderTfBar();
+  }
   state.selectedSymbol = sym;
   settings.lastSymbol = { ...sym };
   Storage.saveSettings(settings);
@@ -4760,6 +4908,7 @@ function selectSymbol(sym) {
   state.replay = null;
   state.lastTick = null;
   state.derivData = { candles: [], formingIndex: -1, gaps: [], lastTick: null, sourceLabel: null, construction: null };
+  renderAssetWindows();
   syncAll();
   derivFeed.load(sym, settings.timeframe, feedCallbacks);
 }
@@ -5352,6 +5501,16 @@ function boot() {
   initInfoPill();
   initMarketPanel();
   initReplayBar();
+  $('#windowRestore').addEventListener('click', () => {
+    if (state.selectedSymbol && assetWindow(state.selectedSymbol.code)) {
+      assetWindow(state.selectedSymbol.code).minimized = false;
+      saveAssetWindows();
+    }
+    state.assetMaximized = false;
+    renderAssetWindows();
+    syncAll();
+  });
+  renderAssetWindows();
 
   canvas = new ChartCanvas($('#stage'), $('#chart'), canvasCallbacks);
 
@@ -5394,6 +5553,11 @@ function boot() {
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && $('#modalRoot').children.length) closeModal();
+    else if (e.key === 'Escape' && state.assetMaximized) {
+      state.assetMaximized = false;
+      renderAssetWindows();
+      syncAll();
+    }
   });
 
   derivSocket.onStatus = (s) => {
@@ -5421,7 +5585,10 @@ function boot() {
   // Migrate legacy annotations and restore the last instrument from its
   // IndexedDB candle cache before depending on live symbol discovery.
   Storage.migrateLegacyDrawings();
-  if (state.selectedSymbol) derivFeed.load(state.selectedSymbol, settings.timeframe, feedCallbacks);
+  if (state.selectedSymbol) {
+    ensureAssetWindow(state.selectedSymbol);
+    derivFeed.load(state.selectedSymbol, settings.timeframe, feedCallbacks);
+  }
   requestPersistentStorage(true);
   derivSocket.connect();
   // Flush the active asset to IndexedDB whenever the PWA is backgrounded or
