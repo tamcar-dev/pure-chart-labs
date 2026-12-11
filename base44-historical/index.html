@@ -125,6 +125,13 @@
   /* ---------- MT5-style asset windows ---------- */
   #assetWindows { display: flex; align-items: center; gap: 5px; min-height: 38px; padding: 4px 10px; background: color-mix(in srgb, var(--panel) 84%, var(--bg)); border-bottom: 1px solid var(--border); overflow-x: auto; flex: none; scrollbar-width: thin; }
   #assetWindows:empty { display: none; }
+  .aw-group { display: inline-flex; align-items: center; gap: 4px; flex: none; height: 30px; padding: 2px 4px; border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, var(--panel) 72%, transparent); }
+  .aw-group-head { display: inline-flex; align-items: center; gap: 4px; height: 25px; padding: 0 6px; border-radius: 5px; color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: .04em; white-space: nowrap; }
+  .aw-group-head:hover { background: var(--panel2); color: var(--text); }
+  .aw-group-arrow { width: 12px; color: var(--accent); font-size: 11px; }
+  .aw-group-count { color: var(--faint); font-size: 9px; font-weight: 600; }
+  .aw-group-body { display: inline-flex; align-items: center; gap: 4px; }
+  .aw-group.collapsed .aw-group-body { display: none; }
   .asset-window { display: inline-flex; align-items: center; gap: 5px; flex: none; max-width: 250px; height: 29px; padding: 0 5px 0 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel); color: var(--muted); }
   .asset-window.active { border-color: var(--accent); color: var(--text); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent); }
   .asset-window.minimized { opacity: .62; }
@@ -3731,6 +3738,9 @@ const state = {
   assetWindows: Array.isArray(settings.assetWindows)
     ? settings.assetWindows.filter((w) => w && typeof w.code === 'string' && w.code).slice(0, 12)
     : [],
+  assetWindowGroups: settings.assetWindowGroups && typeof settings.assetWindowGroups === 'object'
+    ? { ...settings.assetWindowGroups }
+    : {},
   assetMaximized: false,
 };
 
@@ -3780,6 +3790,7 @@ function saveAssetWindows() {
     code: w.code, name: w.name, source: w.source, pip: w.pip,
     timeframe: w.timeframe || settings.timeframe, minimized: !!w.minimized,
   }));
+  settings.assetWindowGroups = { ...state.assetWindowGroups };
   Storage.saveSettings(settings);
 }
 
@@ -3791,7 +3802,14 @@ function renderAssetWindows() {
   const shelf = $('#assetWindows');
   if (!shelf) return;
   shelf.innerHTML = '';
+  const order = ['Boom & Crash', 'Volatility Indices', 'Jump Indices', 'Step Indices', 'Range Break', 'Drift Switch Indices', 'Volatility Switch Indices', 'Exponential Growth Indices', 'Multi-Step Indices', 'Trek Indices', 'Forex', 'Cryptocurrencies', 'Stock Indices', 'Commodities', 'Other'];
+  const groups = new Map();
   for (const w of state.assetWindows) {
+    const label = symbolGroupLabel(w);
+    if (!groups.has(label)) groups.set(label, []);
+    groups.get(label).push(w);
+  }
+  const renderWindow = (w) => {
     const active = state.selectedSymbol && state.selectedSymbol.code === w.code;
     const main = el('button', {
       class: 'aw-main', title: `Open ${w.name || w.code}`,
@@ -3809,9 +3827,20 @@ function renderAssetWindows() {
       class: 'aw-action aw-close', title: 'Close asset window',
       onclick: (e) => { e.stopPropagation(); closeAssetWindow(w.code); },
     }, '×');
-    shelf.appendChild(el('div', { class: `asset-window${active ? ' active' : ''}${w.minimized ? ' minimized' : ''}` }, main, min, max, close));
+    return el('div', { class: `asset-window${active ? ' active' : ''}${w.minimized ? ' minimized' : ''}` }, main, min, max, close);
+  };
+  [...groups.entries()].sort((a, b) => (order.indexOf(a[0]) < 0 ? 99 : order.indexOf(a[0])) - (order.indexOf(b[0]) < 0 ? 99 : order.indexOf(b[0])) || a[0].localeCompare(b[0])).forEach(([label, windows]) => {
+    const collapsed = state.assetWindowGroups[label] === true;
+    const head = el('button', {
+      class: 'aw-group-head', title: `${collapsed ? 'Expand' : 'Collapse'} ${label}`,
+      onclick: () => { state.assetWindowGroups[label] = !collapsed; saveAssetWindows(); renderAssetWindows(); },
+    }, el('span', { class: 'aw-group-arrow' }, collapsed ? '▸' : '▾'), label, el('span', { class: 'aw-group-count' }, String(windows.length)));
+    const body = el('div', { class: 'aw-group-body' }, ...windows.map(renderWindow));
+    shelf.appendChild(el('div', { class: `aw-group${collapsed ? ' collapsed' : ''}` }, head, body));
+  });
+  if (state.assetWindows.length) {
+    shelf.appendChild(el('button', { class: 'aw-add', title: 'Open another asset', onclick: openSymbolPicker }, '+'));
   }
-  shelf.appendChild(el('button', { class: 'aw-add', title: 'Open another asset', onclick: openSymbolPicker }, '+'));
   $('#app').classList.toggle('asset-maximized', !!state.assetMaximized);
   const active = state.selectedSymbol && assetWindow(state.selectedSymbol.code);
   $('#stage').classList.toggle('window-minimized', !!(active && active.minimized));
