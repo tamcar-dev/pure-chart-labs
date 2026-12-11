@@ -363,7 +363,7 @@
   .symfilter:hover { border-color: var(--accent); color: var(--text); }
   .symfilter.active { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
   #symList { overflow-y: auto; flex: 1; min-height: 0; padding-bottom: 8px; }
-  .symgroup { padding: 9px 16px 3px; font-size: 9.5px; font-weight: 700; letter-spacing: .1em; color: var(--faint); text-transform: uppercase; }
+  .symgroup { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 16px 5px; font-size: 9.5px; font-weight: 700; letter-spacing: .1em; color: var(--faint); background: color-mix(in srgb, var(--panel) 94%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent); text-transform: uppercase; backdrop-filter: blur(6px); }
   .symrow { width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 16px; text-align: left; }
   .symrow:hover { background: var(--panel2); }
   .symrow.sel { background: color-mix(in srgb, var(--accent) 10%, transparent); }
@@ -4535,18 +4535,45 @@ function extendSymbolsFromAux() {
   });
 }
 
-// Group symbols by submarket (display) and order the groups by market family.
+// Normalize inconsistent gateway labels into clear, user-facing instrument groups.
+function symbolGroupLabel(s) {
+  const text = [s.name, s.code, s.market, s.marketName, s.submarketName, s.subgroupName]
+    .filter(Boolean).join(' ').toLowerCase();
+  if (/boom|crash/.test(text)) return 'Boom & Crash';
+  if (/volatility|random index|random indices/.test(text)) return 'Volatility Indices';
+  if (/jump/.test(text)) return 'Jump Indices';
+  if (/step/.test(text)) return 'Step Indices';
+  if (/range break|range index/.test(text)) return 'Range Break';
+  if (/drift switch/.test(text)) return 'Drift Switch Indices';
+  if (/volatility switch/.test(text)) return 'Volatility Switch Indices';
+  if (/exponential growth/.test(text)) return 'Exponential Growth Indices';
+  if (/trek/.test(text)) return 'Trek Indices';
+  if (/multi.?step/.test(text)) return 'Multi-Step Indices';
+  if (/crypto|cryptocurrency|stablecoin|bitcoin|ethereum/.test(text)) return 'Cryptocurrencies';
+  if (/forex|foreign exchange|major pairs|minor pairs|exotic pairs/.test(text)) return 'Forex';
+  if (/commodit|metals|energy|gold|silver|oil/.test(text)) return 'Commodities';
+  if (/index|indices|us\s*30|nasdaq|s\s*&\s*p|dow jones|ftse|dax|nikkei/.test(text)) return 'Stock Indices';
+  return s.submarketName || s.marketName || 'Other';
+}
+
+// Group symbols by normalized family and order the families predictably.
 function groupSymbols(syms) {
   const groups = new Map();
   for (const s of syms) {
-    const g = s.submarketName || s.marketName || 'Other';
+    const g = symbolGroupLabel(s);
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g).push(s);
   }
-  const w = (market) => (market === 'synthetic_index' ? 0 : market === 'cryptocurrency' ? 1 : market === 'forex' ? 2 : market === 'indices' ? 3 : market === 'commodities' ? 4 : 5);
+  const order = {
+    'Boom & Crash': 0, 'Volatility Indices': 1, 'Jump Indices': 2,
+    'Step Indices': 3, 'Range Break': 4, 'Drift Switch Indices': 5,
+    'Volatility Switch Indices': 6, 'Exponential Growth Indices': 7,
+    'Multi-Step Indices': 8, 'Trek Indices': 9, 'Forex': 10,
+    'Cryptocurrencies': 11, 'Stock Indices': 12, 'Commodities': 13,
+  };
   return [...groups.entries()]
-    .map(([label, items]) => ({ label, items, market: (items[0] && items[0].market) || '' }))
-    .sort((a, b) => (w(a.market) - w(b.market)) || a.label.localeCompare(b.label));
+    .map(([label, items]) => ({ label, items: items.sort((a, b) => a.name.localeCompare(b.name)) }))
+    .sort((a, b) => (order[a.label] ?? 99) - (order[b.label] ?? 99) || a.label.localeCompare(b.label));
 }
 
 function initMarketPanel() {
