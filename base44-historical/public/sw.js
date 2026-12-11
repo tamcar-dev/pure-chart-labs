@@ -1,4 +1,4 @@
-const CACHE = 'purechart-historical-shell-v1';
+const CACHE = 'purechart-historical-shell-v2';
 const SHELL = [
   '/',
   '/index.html',
@@ -29,7 +29,7 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-store' })
         .then((response) => {
           if (response.ok) caches.open(CACHE).then((cache) => cache.put('/index.html', response.clone()));
           return response;

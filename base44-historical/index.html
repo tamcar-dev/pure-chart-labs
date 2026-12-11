@@ -2059,7 +2059,9 @@ class HistStore {
     clearTimeout(this._saveTimer);
     this._saveTimer = null;
     this.savedAt = Date.now();
-    HistDB.put(this.code, this.serialize()).catch(() => { /* quota / private mode */ });
+    // Return the write promise so page lifecycle handlers can wait for the
+    // IndexedDB transaction instead of losing the last asset update.
+    return HistDB.put(this.code, this.serialize()).catch(() => { /* quota / private mode */ });
   }
 
   // Merge fetched candles into a layer: sorted, deduped by timestamp, fetched
@@ -5422,8 +5424,16 @@ function boot() {
   if (state.selectedSymbol) derivFeed.load(state.selectedSymbol, settings.timeframe, feedCallbacks);
   requestPersistentStorage(true);
   derivSocket.connect();
-  // Flush the local history store to IndexedDB when the page is closed.
-  window.addEventListener('beforeunload', () => { if (derivFeed.store) derivFeed.store.flushNow(); });
+  // Flush the active asset to IndexedDB whenever the PWA is backgrounded or
+  // closed. History is keyed by symbol, so switching assets keeps each
+  // instrument's own MT5-style local database record intact.
+  const flushActiveHistory = () => { if (derivFeed.store) derivFeed.store.flushNow(); };
+  window.addEventListener('pagehide', flushActiveHistory);
+  window.addEventListener('beforeunload', flushActiveHistory);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushActiveHistory();
+  });
+  window.addEventListener('freeze', flushActiveHistory);
   setInterval(renderConn, 1000);
   setInterval(() => {
     if (canvas && canvas.p.countdown && canvas.p.formingIndex >= 0) canvas.scheduleDraw();
@@ -5438,8 +5448,21 @@ document.addEventListener('DOMContentLoaded', boot);
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js', { scope: '/' })
-      .catch((error) => console.warn('PureChart offline shell registration failed:', error));
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).then((registration) => {
+      // Check for a newer shell whenever the installed PWA opens or returns
+      // to the foreground. The worker uses skipWaiting; reload once after the
+      // controller changes so updates appear without manual cache clearing.
+      registration.update().catch(() => {});
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') registration.update().catch(() => {});
+      });
+    }).catch((error) => console.warn('PureChart offline shell registration failed:', error));
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    });
   });
 }
 </script>
