@@ -125,6 +125,17 @@
   /* ---------- MT5-style asset windows ---------- */
   #assetWindows { display: flex; align-items: center; gap: 5px; min-height: 38px; padding: 4px 10px; background: color-mix(in srgb, var(--panel) 84%, var(--bg)); border-bottom: 1px solid var(--border); overflow-x: auto; flex: none; scrollbar-width: thin; }
   #assetWindows:empty { display: none; }
+  #assetWindows.layout-tile { flex-wrap: wrap; align-content: flex-start; max-height: 132px; overflow-y: auto; }
+  #assetWindows.layout-tile .aw-group { min-width: 235px; }
+  #assetWindows.layout-tile .aw-group-body { flex-wrap: wrap; }
+  #assetWindows.layout-cascade { position: relative; min-height: 112px; max-height: 112px; overflow: auto; align-items: flex-start; padding-left: 18px; }
+  #assetWindows.layout-cascade .aw-group { position: relative; min-width: 265px; transform: translateX(var(--cascade-offset, 0px)); }
+  #assetWindows.layout-cascade .aw-group-body { flex-direction: column; align-items: stretch; }
+  #assetWindows.layout-cascade .asset-window { box-shadow: -4px 4px 0 color-mix(in srgb, var(--border-strong) 35%, transparent); }
+  .aw-layout { display: inline-flex; align-items: center; gap: 2px; flex: none; margin-left: auto; padding: 2px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel); }
+  .aw-layout button { height: 24px; padding: 0 7px; border-radius: 5px; color: var(--faint); font-size: 10px; font-weight: 700; }
+  .aw-layout button:hover { color: var(--text); background: var(--panel2); }
+  .aw-layout button.active { color: var(--accent-contrast); background: var(--accent); }
   .aw-group { display: inline-flex; align-items: center; gap: 4px; flex: none; height: 30px; padding: 2px 4px; border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, var(--panel) 72%, transparent); }
   .aw-group-head { display: inline-flex; align-items: center; gap: 4px; height: 25px; padding: 0 6px; border-radius: 5px; color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: .04em; white-space: nowrap; }
   .aw-group-head:hover { background: var(--panel2); color: var(--text); }
@@ -3741,6 +3752,9 @@ const state = {
   assetWindowGroups: settings.assetWindowGroups && typeof settings.assetWindowGroups === 'object'
     ? { ...settings.assetWindowGroups }
     : {},
+  assetWindowLayout: ['tabs', 'tile', 'cascade'].includes(settings.assetWindowLayout)
+    ? settings.assetWindowLayout
+    : 'tabs',
   assetMaximized: false,
 };
 
@@ -3791,6 +3805,7 @@ function saveAssetWindows() {
     timeframe: w.timeframe || settings.timeframe, minimized: !!w.minimized,
   }));
   settings.assetWindowGroups = { ...state.assetWindowGroups };
+  settings.assetWindowLayout = state.assetWindowLayout;
   Storage.saveSettings(settings);
 }
 
@@ -3798,10 +3813,25 @@ function assetWindow(code) {
   return state.assetWindows.find((w) => w.code === code) || null;
 }
 
+function setAssetWindowLayout(layout) {
+  if (!['tabs', 'tile', 'cascade'].includes(layout)) return;
+  state.assetWindowLayout = layout;
+  saveAssetWindows();
+  renderAssetWindows();
+}
+
 function renderAssetWindows() {
   const shelf = $('#assetWindows');
   if (!shelf) return;
   shelf.innerHTML = '';
+  shelf.className = state.assetWindows.length ? `layout-${state.assetWindowLayout}` : '';
+  if (!state.assetWindows.length) return;
+  const layoutControls = el('div', { class: 'aw-layout', title: 'Asset window layout' },
+    ...[['tabs', 'Tabs'], ['tile', 'Tile'], ['cascade', 'Cascade']].map(([layout, label]) =>
+      el('button', { class: state.assetWindowLayout === layout ? 'active' : '', title: `${label} layout`, onclick: () => setAssetWindowLayout(layout) }, label)
+    )
+  );
+  shelf.appendChild(layoutControls);
   const order = ['Boom & Crash', 'Volatility Indices', 'Jump Indices', 'Step Indices', 'Range Break', 'Drift Switch Indices', 'Volatility Switch Indices', 'Exponential Growth Indices', 'Multi-Step Indices', 'Trek Indices', 'Forex', 'Cryptocurrencies', 'Stock Indices', 'Commodities', 'Other'];
   const groups = new Map();
   for (const w of state.assetWindows) {
@@ -3829,14 +3859,14 @@ function renderAssetWindows() {
     }, '×');
     return el('div', { class: `asset-window${active ? ' active' : ''}${w.minimized ? ' minimized' : ''}` }, main, min, max, close);
   };
-  [...groups.entries()].sort((a, b) => (order.indexOf(a[0]) < 0 ? 99 : order.indexOf(a[0])) - (order.indexOf(b[0]) < 0 ? 99 : order.indexOf(b[0])) || a[0].localeCompare(b[0])).forEach(([label, windows]) => {
+  [...groups.entries()].sort((a, b) => (order.indexOf(a[0]) < 0 ? 99 : order.indexOf(a[0])) - (order.indexOf(b[0]) < 0 ? 99 : order.indexOf(b[0])) || a[0].localeCompare(b[0])).forEach(([label, windows], groupIndex) => {
     const collapsed = state.assetWindowGroups[label] === true;
     const head = el('button', {
       class: 'aw-group-head', title: `${collapsed ? 'Expand' : 'Collapse'} ${label}`,
       onclick: () => { state.assetWindowGroups[label] = !collapsed; saveAssetWindows(); renderAssetWindows(); },
     }, el('span', { class: 'aw-group-arrow' }, collapsed ? '▸' : '▾'), label, el('span', { class: 'aw-group-count' }, String(windows.length)));
     const body = el('div', { class: 'aw-group-body' }, ...windows.map(renderWindow));
-    shelf.appendChild(el('div', { class: `aw-group${collapsed ? ' collapsed' : ''}` }, head, body));
+    shelf.appendChild(el('div', { class: `aw-group${collapsed ? ' collapsed' : ''}`, style: `--cascade-offset:${groupIndex * 18}px` }, head, body));
   });
   if (state.assetWindows.length) {
     shelf.appendChild(el('button', { class: 'aw-add', title: 'Open another asset', onclick: openSymbolPicker }, '+'));
