@@ -19,5 +19,15 @@ export function createDrawing(type, points, color = DEFAULT_DRAW_COLOR) {
     points,
     color,
     hidden: false,
+    lineWidth: 2,
+    lineStyle: 'solid',
+    opacity: 100,
+    fill: true,
+    fillOpacity: 15,
+    locked: false,
+    allTimeframes: true,
+    timeframes: [],
+    showPrice: true,
+    showLabels: true,
   }
 }

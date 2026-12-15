@@ -715,18 +715,30 @@ const ChartCanvas = forwardRef(function ChartCanvas(
         const my = e.clientY - rect.top;
         const hit = hitTestPoint(mx, my);
         if (hit) {
+          if ((drawingsRef.current || []).find((drawing) => drawing.id === hit.drawingId)?.locked) {
+            onSelectDrawingRef.current?.(hit.drawingId);
+            return;
+          }
           onBeginDrawingEditRef.current?.();
           onSelectDrawingRef.current?.(hit.drawingId);
           dragPointRef.current = hit;
         } else {
           const edge = hitTestEdge(mx, my);
           if (edge) {
+            if ((drawingsRef.current || []).find((drawing) => drawing.id === edge.drawingId)?.locked) {
+              onSelectDrawingRef.current?.(edge.drawingId);
+              return;
+            }
             onBeginDrawingEditRef.current?.();
             onSelectDrawingRef.current?.(edge.drawingId);
             dragEdgeRef.current = edge;
           } else {
             const bodyId = hitTestBody(mx, my);
             if (bodyId) {
+              if ((drawingsRef.current || []).find((drawing) => drawing.id === bodyId)?.locked) {
+                onSelectDrawingRef.current?.(bodyId);
+                return;
+              }
               onBeginDrawingEditRef.current?.();
               onSelectDrawingRef.current?.(bodyId);
               const { hi, lo } = visiblePriceRange();
@@ -1191,7 +1203,9 @@ const ChartCanvas = forwardRef(function ChartCanvas(
     const color = d.color || DEFAULT_DRAW_COLOR;
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
-    ctx.lineWidth = selected ? 2.5 : 1.5;
+    ctx.globalAlpha *= Math.max(0.1, Math.min(1, (d.opacity ?? 100) / 100));
+    ctx.lineWidth = Number.isFinite(d.lineWidth) ? d.lineWidth : (selected ? 2.5 : 1.5);
+    ctx.setLineDash(d.lineStyle === 'dotted' ? [1, 5] : d.lineStyle === 'dashed' ? [6, 4] : []);
     const pts = d.points || [];
 
     if (d.type === 'horizontal' && pts[0]) {
@@ -1247,8 +1261,10 @@ const ChartCanvas = forwardRef(function ChartCanvas(
       const w = Math.abs(x2 - x1);
       const h = Math.abs(y2 - y1);
       const prevAlpha = ctx.globalAlpha;
-      ctx.globalAlpha = prevAlpha * 0.15;
-      ctx.fillRect(x, y, w, h);
+      if (d.fill !== false) {
+        ctx.globalAlpha = prevAlpha * Math.max(0, Math.min(1, (d.fillOpacity ?? 15) / 100));
+        ctx.fillRect(x, y, w, h);
+      }
       ctx.globalAlpha = prevAlpha;
       ctx.strokeRect(x + 0.5, y + 0.5, w, h);
     } else if (d.type === 'fibonacci') {
@@ -1273,7 +1289,7 @@ const ChartCanvas = forwardRef(function ChartCanvas(
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.globalAlpha = prevAlpha;
-        ctx.fillText(lvl.toFixed(3), left + 4, y);
+        if (d.showLabels !== false) ctx.fillText(lvl.toFixed(3), left + 4, y);
       }
       ctx.strokeStyle = color;
       const prevAlpha = ctx.globalAlpha;

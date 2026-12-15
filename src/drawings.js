@@ -69,18 +69,36 @@ export function parseStoredDrawings(raw) {
       const b = makePoint(d.b?.time, d.b?.price)
       const c = makePoint(d.c?.time, d.c?.price)
       if (!b || !c) continue
-      out.push({ id: d.id, type, direction: d.direction, ratioLock: d.ratioLock === true, a, b, c })
+      out.push({ id: d.id, type, direction: d.direction, ratioLock: d.ratioLock === true, a, b, c, ...drawingProperties(d) })
       continue
     }
     if (TOOL_POINTS[type] === 1) {
-      out.push({ id: d.id, type, a })
+      out.push({ id: d.id, type, a, ...drawingProperties(d) })
       continue
     }
     const b = makePoint(d.b?.time, d.b?.price)
     if (!b) continue
-    out.push({ id: d.id, type, a, b })
+    out.push({ id: d.id, type, a, b, ...drawingProperties(d) })
   }
   return out
+}
+
+function drawingProperties(d) {
+  return {
+    name: typeof d.name === 'string' && d.name.trim() ? d.name.trim() : undefined,
+    color: typeof d.color === 'string' ? d.color : undefined,
+    lineWidth: Number.isFinite(d.lineWidth) ? d.lineWidth : undefined,
+    lineStyle: ['solid', 'dashed', 'dotted'].includes(d.lineStyle) ? d.lineStyle : undefined,
+    opacity: Number.isFinite(d.opacity) ? d.opacity : undefined,
+    fill: d.fill !== false,
+    fillOpacity: Number.isFinite(d.fillOpacity) ? d.fillOpacity : undefined,
+    hidden: d.hidden === true,
+    locked: d.locked === true,
+    allTimeframes: d.allTimeframes !== false,
+    timeframes: Array.isArray(d.timeframes) ? d.timeframes : [],
+    showPrice: d.showPrice !== false,
+    showLabels: d.showLabels !== false,
+  }
 }
 
 // Converts a chart pixel (and optional time from the chart's click param) into a data point.

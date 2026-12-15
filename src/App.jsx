@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import ChartCanvas from './ChartCanvas'
+import DrawingProperties from './DrawingProperties'
 import { connectDeriv, fetchActiveSymbols, MARKET_FALLBACKS, CANDLE_HISTORY_LIMIT } from './deriv'
 import { loadCandles, loadWorkspaceValue, saveCandles, saveWorkspaceValue } from './db'
 import { parseCandleCSV } from './csv'
@@ -223,14 +224,25 @@ function ChartPanel({ panel, markets, onChange, onRemove, onMinimize, tool, acti
     timestamp: bar.time * 1000, open: bar.open, high: bar.high, low: bar.low, close: bar.close
   })), [displayedBars])
   const visibleFormingIndex = (workspaceReplay?.mode === 'REPLAY' || mode === 'REPLAY') ? -1 : Math.min(formingIndex, canvasCandles.length - 1)
-  const canvasDrawings = useMemo(() => view.history.present.map((drawing) => ({
+  const canvasDrawings = useMemo(() => view.history.present.filter((drawing) => drawing.allTimeframes !== false || !drawing.timeframes?.length || drawing.timeframes.includes(timeframe)).map((drawing) => ({
     id: drawing.id,
     type: drawing.type === 'position' ? `${drawing.direction}_position` : drawing.type === 'trend' ? 'trendline' : drawing.type === 'rectangle' ? 'rectangle' : drawing.type,
     points: (drawing.type === 'position' ? [drawing.a, drawing.b, drawing.c] : [drawing.a, drawing.b].filter(Boolean))
       .map((point) => ({ timestamp: point.time * 1000, price: point.price })),
     color: drawing.color,
-    hidden: drawing.hidden
-  })), [view.history.present])
+    hidden: drawing.hidden,
+    name: drawing.name,
+    lineWidth: drawing.lineWidth,
+    lineStyle: drawing.lineStyle,
+    opacity: drawing.opacity,
+    fill: drawing.fill,
+    fillOpacity: drawing.fillOpacity,
+    locked: drawing.locked,
+    allTimeframes: drawing.allTimeframes,
+    timeframes: drawing.timeframes,
+    showPrice: drawing.showPrice,
+    showLabels: drawing.showLabels
+  })), [view.history.present, timeframe])
 
   const beginReplaySelection=()=>{
     if (!barsRef.current.length) return
@@ -303,6 +315,17 @@ function ChartPanel({ panel, markets, onChange, onRemove, onMinimize, tool, acti
         type: 'position',
         direction: drawing.type === 'long_position' ? 'long' : 'short',
         ratioLock: false,
+        color: drawing.color,
+        lineWidth: drawing.lineWidth,
+        lineStyle: drawing.lineStyle,
+        opacity: drawing.opacity,
+        fill: drawing.fill,
+        fillOpacity: drawing.fillOpacity,
+        locked: drawing.locked,
+        allTimeframes: drawing.allTimeframes,
+        timeframes: drawing.timeframes,
+        showPrice: drawing.showPrice,
+        showLabels: drawing.showLabels,
         a: { time: entry.timestamp / 1000, price: entry.price },
         b: { time: targetTime, price: stop.price },
         c: { time: targetTime, price: target.price },
@@ -319,7 +342,17 @@ function ChartPanel({ panel, markets, onChange, onRemove, onMinimize, tool, acti
       id: drawing.id,
       type,
       a: { time: a.timestamp / 1000, price: a.price },
-      color: drawing.color
+      color: drawing.color,
+      lineWidth: drawing.lineWidth,
+      lineStyle: drawing.lineStyle,
+      opacity: drawing.opacity,
+      fill: drawing.fill,
+      fillOpacity: drawing.fillOpacity,
+      locked: drawing.locked,
+      allTimeframes: drawing.allTimeframes,
+      timeframes: drawing.timeframes,
+      showPrice: drawing.showPrice,
+      showLabels: drawing.showLabels,
     }
     if (b) saved.b = { time: b.timestamp / 1000, price: b.price }
     updateView((v) => ({ history: commit(v.history, [...v.history.present, saved]), selectedId: null }))
@@ -328,6 +361,35 @@ function ChartPanel({ panel, markets, onChange, onRemove, onMinimize, tool, acti
 
   function deleteDrawing(id) {
     updateView((v) => ({ history: commit(v.history, v.history.present.filter((d) => d.id !== id)), selectedId: null }))
+  }
+
+  function applyDrawingProperties(draft) {
+    const toPoint = (point) => ({
+      time: Number.isFinite(point?.time) ? point.time : Number(point?.timestamp) / 1000,
+      price: Number(point?.price),
+    })
+    updateView((v) => ({ history: commit(v.history, v.history.present.map((drawing) => {
+      if (drawing.id !== draft.id) return drawing
+      const points = (draft.points || []).map(toPoint)
+      const next = {
+        ...drawing,
+        name: draft.name?.trim() || drawing.name,
+        color: draft.color,
+        lineWidth: Number(draft.lineWidth) || 2,
+        lineStyle: draft.lineStyle || 'solid',
+        opacity: Number(draft.opacity) || 100,
+        fill: draft.fill !== false,
+        fillOpacity: Number(draft.fillOpacity) || 15,
+        hidden: draft.hidden === true,
+        locked: draft.locked === true,
+        allTimeframes: draft.allTimeframes !== false,
+        timeframes: Array.isArray(draft.timeframes) ? draft.timeframes : [],
+        showPrice: draft.showPrice !== false,
+        showLabels: draft.showLabels !== false,
+      }
+      if (drawing.type === 'position') return { ...next, a: points[0] || drawing.a, b: points[1] || drawing.b, c: points[2] || drawing.c }
+      return { ...next, a: points[0] || drawing.a, ...(drawing.b ? { b: points[1] || drawing.b } : {}) }
+    })), selectedId: null }))
   }
 
   function updatePoint(id, pointIndex, point) {
@@ -390,6 +452,12 @@ function ChartPanel({ panel, markets, onChange, onRemove, onMinimize, tool, acti
   }
 
   const headerPrice = replayMode === 'REPLAY' ? displayedBars.at(-1)?.close ?? null : price
+  const selectedDrawing = view.selectedId ? view.history.present.find((drawing) => drawing.id === view.selectedId) : null
+  const selectedDrawingEditorValue = selectedDrawing ? {
+    ...selectedDrawing,
+    type: selectedDrawing.type === 'position' ? `${selectedDrawing.direction}_position` : selectedDrawing.type === 'trend' ? 'trendline' : selectedDrawing.type,
+    points: (selectedDrawing.type === 'position' ? [selectedDrawing.a, selectedDrawing.b, selectedDrawing.c] : [selectedDrawing.a, selectedDrawing.b].filter(Boolean)).map((point) => ({ timestamp: point.time * 1000, price: point.price }))
+  } : null
 
   return <article className={`chart-card ${activePanel ? 'is-active' : ''}`} onPointerDownCapture={() => onActivate(panel.id)} onFocusCapture={() => onActivate(panel.id)}>
     <div className="chart-card-head">
@@ -466,6 +534,7 @@ function ChartPanel({ panel, markets, onChange, onRemove, onMinimize, tool, acti
         onSelectDrawing={(id) => updateView(() => ({ selectedId: id }))}
       />
     </div>
+    {selectedDrawingEditorValue && <DrawingProperties drawing={selectedDrawingEditorValue} timeframeLabel={timeframe} onApply={applyDrawingProperties} onCancel={() => updateView(() => ({ selectedId: null }))} onDelete={() => deleteDrawing(selectedDrawing.id)} />}
     <div className="chart-card-foot"><span>{label} · {timeframe} · {replayMode}</span><span>{bars.length.toLocaleString()} bars</span></div>
   </article>
 }
