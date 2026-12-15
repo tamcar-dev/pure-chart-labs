@@ -2329,12 +2329,17 @@ class ChartCanvas {
 
   _resize() {
     const wrap = this.wrap, canvas = this.canvas;
-    const dpr = window.devicePixelRatio || 1;
+    // Keep coordinates in CSS pixels while giving the backing store enough
+    // resolution for Retina/4K displays. Capping prevents enormous canvases
+    // from making pan/zoom and redraws sluggish on very dense screens.
+    const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
     const w = Math.max(1, wrap.clientWidth);
     const h = Math.max(1, wrap.clientHeight);
     this.size = { w, h, dpr };
-    canvas.width = Math.floor(w * dpr);
-    canvas.height = Math.floor(h * dpr);
+    const pixelW = Math.max(1, Math.round(w * dpr));
+    const pixelH = Math.max(1, Math.round(h * dpr));
+    if (canvas.width !== pixelW) canvas.width = pixelW;
+    if (canvas.height !== pixelH) canvas.height = pixelH;
   }
 
   scheduleDraw() {
@@ -3223,8 +3228,11 @@ class ChartCanvas {
   drawCandles(ctx, a, left, right, hi, lo, th, formingIndex) {
     const { barWidth } = this.view;
     const c = this.p.candles;
-    const bodyWidth = Math.max(1, barWidth * 0.72);
-    ctx.lineWidth = 1;
+    // At low zoom, retain a readable one-pixel body; at normal zoom use a
+    // slightly narrower body so adjacent wicks and candle gaps remain clear.
+    const bodyWidth = barWidth < 3 ? Math.max(1, barWidth * 0.86) : Math.max(1, barWidth * 0.72);
+    const narrow = barWidth < 2.5;
+    ctx.lineWidth = narrow ? Math.max(0.75, Math.min(1, barWidth * 0.45)) : 1;
     for (let i = left; i <= right && i < c.length; i++) {
       const k = c[i];
       const x = this.xOfIndex(i);
@@ -3240,26 +3248,42 @@ class ChartCanvas {
       const yC = this.yOfPrice(k.close, hi, lo);
       // Wick
       ctx.beginPath();
-      ctx.moveTo(Math.round(x) + 0.5, yH);
-      ctx.lineTo(Math.round(x) + 0.5, yL);
+      // Align narrow vertical strokes to the backing-store pixel grid without
+      // rounding the candle's actual CSS-space position at larger zoom levels.
+      const wickX = narrow ? Math.round(x * this.size.dpr) / this.size.dpr + 0.5 / this.size.dpr : x;
+      ctx.moveTo(wickX, yH);
+      ctx.lineTo(wickX, yL);
       ctx.stroke();
       // Body — forming candles are drawn hollow (dashed outline) to distinguish
       // them from completed candles. Completed candles are solid.
       const top = Math.min(yO, yC);
       const bh = Math.max(1, Math.abs(yC - yO));
-      const bx = Math.round(x - bodyWidth / 2);
-      const bw = Math.round(bodyWidth);
+      const bx = x - bodyWidth / 2;
+      const bw = bodyWidth;
       if (forming) {
         ctx.save();
         ctx.globalAlpha = 0.45;
         ctx.fillRect(bx, top, bw, bh);
         ctx.globalAlpha = 1;
         ctx.setLineDash([2, 2]);
-        ctx.strokeRect(bx + 0.5, top + 0.5, bw - 1, Math.max(1, bh - 1));
+        ctx.strokeRect(bx + 0.5 / this.size.dpr, top + 0.5 / this.size.dpr,
+          Math.max(1 / this.size.dpr, bw - 1 / this.size.dpr),
+          Math.max(1 / this.size.dpr, bh - 1 / this.size.dpr));
         ctx.setLineDash([]);
         ctx.restore();
       } else {
         ctx.fillRect(bx, top, bw, bh);
+        // A restrained edge makes larger candles read cleanly against dark
+        // chart backgrounds without introducing a blurred glow.
+        if (barWidth >= 5 && bh >= 2) {
+          ctx.globalAlpha = 0.22;
+          ctx.strokeStyle = bull ? '#d9fff3' : '#ffd4d2';
+          ctx.strokeRect(bx + 0.5 / this.size.dpr, top + 0.5 / this.size.dpr,
+            Math.max(1 / this.size.dpr, bw - 1 / this.size.dpr),
+            Math.max(1 / this.size.dpr, bh - 1 / this.size.dpr));
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = color;
+        }
       }
     }
   }
