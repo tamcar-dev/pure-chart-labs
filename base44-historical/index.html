@@ -2027,6 +2027,14 @@ class DerivFeed {
     if (!this.engine || !t || t.quote == null || t.epoch == null || t.symbol !== (this.symbolMeta && this.symbolMeta.code)) return;
     const tick = { timestamp: t.epoch * 1000, price: +t.quote, symbol: t.symbol };
     if (this.store) this.store.applyTick(tick); // refresh every layer tail + tick ring
+    // 1M is calendar-month anchored, not a fixed 30-day bucket. Rebuild from
+    // the updated daily layer so the live month follows the correct UTC month
+    // and uses the same OHLC rules as historical monthly candles.
+    if (this.targetLabel === '1M') {
+      this._applyStore();
+      this.callbacks && this.callbacks.onTick && this.callbacks.onTick(tick);
+      return;
+    }
     this.engine.ingestTick(tick);               // form the live target candle
     this.callbacks && this.callbacks.onTick && this.callbacks.onTick(tick);
     this._emit();
