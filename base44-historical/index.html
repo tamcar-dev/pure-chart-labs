@@ -1761,7 +1761,10 @@ function ticksToCandles(ticks, granularitySec) {
 const HISTORY_PAGE_SIZE = 1000;
 const HISTORY_CANDLE_LIMIT = 10000;
 const HISTORY_PAGES = Math.ceil(HISTORY_CANDLE_LIMIT / HISTORY_PAGE_SIZE);
-const HISTORY_CACHE_VERSION = 2;
+// Version 3 repairs older records that were marked complete while their h1
+// layer was missing or too short, which made 1H appear blank/limited after a
+// timeframe switch. The refresh happens once; subsequent switches stay local.
+const HISTORY_CACHE_VERSION = 3;
 async function fetchLayer(code, granularity, pages, socket) {
   let all = [];
   for (let page = 0; page < pages; page++) {
