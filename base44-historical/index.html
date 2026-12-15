@@ -1795,6 +1795,7 @@ class DerivFeed {
     this.tickSubId = null;
     this.callbacks = null; // { onData, onStatus, onError, onTick }
     this.generation = 0;
+    this.loadingOlder = false;
   }
 
   // Route the feed to the socket that can actually serve this symbol: the
@@ -1912,6 +1913,41 @@ class DerivFeed {
     if (!this.symbolMeta || !this.store || !this.store.hasAny()) return;
     this.targetLabel = targetLabel;
     this._applyStore();
+  }
+
+  // Extend the persistent source layer one page backward when the user pans
+  // into its oldest cached candles. This is deliberately incremental: it does
+  // not refetch the whole history or run on every timeframe switch.
+  async loadOlder() {
+    if (this.loadingOlder || !this.symbolMeta || !this.store || !this.store.hasAny()) return false;
+    const tf = getTimeframe(this.targetLabel || '1H');
+    const layer = this.store.layerFor(tf);
+    if (!layer || layer.name === 'ticks') return false;
+    const source = this.store[layer.name] || [];
+    const oldest = source[0] && source[0].timestamp;
+    if (!Number.isFinite(oldest)) return false;
+    this.loadingOlder = true;
+    try {
+      const page = await fetchCandlesPage(
+        this.symbolMeta.code,
+        layer.gran,
+        String(Math.floor(oldest / 1000) - 1),
+        HISTORY_PAGE_SIZE,
+        this.socket
+      );
+      const older = page.filter((c) => c && c.timestamp < oldest);
+      if (!older.length) return false;
+      this.store.mergeLayer(layer.name, older);
+      if (layer.name === 'm1') this.store.rebuildRecentHourlyFromMinutes();
+      this.store.flushNow();
+      this._applyStore();
+      return true;
+    } catch (e) {
+      this.callbacks && this.callbacks.onError && this.callbacks.onError('OLDER HISTORY FAILED: ' + (e.message || e));
+      return false;
+    } finally {
+      this.loadingOlder = false;
+    }
   }
 
   // Reconcile after a reconnect: re-subscribe ticks, refresh the tail of the
@@ -2188,6 +2224,11 @@ class HistStore {
       .filter(([, g]) => ms >= g)
       .filter(([name]) => this[name].length > 2);
     if (!cands.length) return { name: 'ticks', gran: Math.max(1, Math.round(ms / 1000)) };
+    // Prefer an exact/native source layer when available. Without this,
+    // 1H selected the much shorter 1m cache simply because it covered 100+
+    // hourly buckets, hiding the deeper hourly history already downloaded.
+    const exact = cands.find(([, g]) => g === ms);
+    if (exact) return { name: exact[0], gran: exact[1] };
     let pick = cands[cands.length - 1];
     for (const cand of cands) {
       const arr = this[cand[0]];
@@ -2263,6 +2304,7 @@ class ChartCanvas {
     this.pointers = new Map();
     this.raf = 0;
     this.prevLen = 0;
+    this.prevFirstTimestamp = null;
     this.lastTap = null;
 
     this._ro = new ResizeObserver(() => { this._resize(); this.scheduleDraw(); });
@@ -2309,7 +2351,9 @@ class ChartCanvas {
   _onCandlesChanged() {
     const c = this.p.candles || [];
     const prevLen = this.prevLen;
+    const prevFirst = this.prevFirstTimestamp;
     this.prevLen = c.length;
+    this.prevFirstTimestamp = c.length ? c[0].timestamp : null;
     if (!c.length) { this.scheduleDraw(); return; }
     if (prevLen === 0 || c.length < prevLen) {
       // Dataset changed: jump to latest.
@@ -2318,6 +2362,12 @@ class ChartCanvas {
       this.view.priceZoom = 1;
       if (this.view.barWidth < MIN_BAR_WIDTH) this.view.barWidth = 8;
     } else if (c.length > prevLen) {
+      // Older pages are prepended. Shift the index by the number of inserted
+      // candles so the same timestamp stays under the user’s viewport.
+      if (Number.isFinite(prevFirst) && c[0].timestamp < prevFirst) {
+        const inserted = c.findIndex((k) => k.timestamp >= prevFirst);
+        if (inserted > 0) this.view.rightIndex += inserted;
+      }
       // Follow new candles only when already at the latest — otherwise
       // preserve the user's scroll position so live ticks don't yank them back.
       if (Math.abs(this.view.rightIndex - (prevLen - 1)) <= 0.25) {
@@ -2734,7 +2784,16 @@ class ChartCanvas {
     const step = (a.w / this.view.barWidth) * (frac != null ? frac : 0.8);
     this.view.rightIndex -= step;
     this.clampView();
+    this.requestOlderIfNeeded();
     this.scheduleDraw();
+  }
+
+  requestOlderIfNeeded() {
+    const a = this.area();
+    const visibleCount = Math.ceil(a.w / this.view.barWidth) + 1;
+    if (this.view.rightIndex <= visibleCount * 0.7) {
+      this.cb.onNeedOlderHistory && this.cb.onNeedOlderHistory();
+    }
   }
 
   // Jump to the newest candle at the current zoom level.
@@ -2760,6 +2819,7 @@ class ChartCanvas {
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
       this.view.rightIndex += e.deltaX / this.view.barWidth;
       this.clampView();
+      this.requestOlderIfNeeded();
       this.scheduleDraw();
       return;
     }
@@ -2884,6 +2944,7 @@ class ChartCanvas {
       // fingers zooms around that point, sliding the midpoint pans the view.
       this.view.rightIndex = this.pinch.anchorIndex - 0.5 + (a.w - cmx) / bw;
       this.clampView();
+      this.requestOlderIfNeeded();
     } else if (this.priceDrag) {
       // Upward drag narrows the visible range and stretches candles; downward
       // drag widens the range and shrinks candles, anchored under the pointer.
@@ -2938,6 +2999,7 @@ class ChartCanvas {
         this.view.priceShift = (this.view.priceShift || 0) + (dy / a.h) * (hi - lo);
       }
       this.clampView();
+      this.requestOlderIfNeeded();
       this.drag.x = e.clientX;
       this.drag.y = e.clientY;
     }
@@ -5522,6 +5584,7 @@ const canvasCallbacks = {
     pushHistory();
   },
   onAfterDraw: () => renderStylePopup(),
+  onNeedOlderHistory: () => derivFeed.loadOlder(),
   onUndo: () => undoDrawing(),
   onRedo: () => redoDrawing(),
 };
