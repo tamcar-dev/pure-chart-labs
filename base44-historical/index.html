@@ -1916,6 +1916,30 @@ class DerivFeed {
     if (!this.symbolMeta || !this.store || !this.store.hasAny()) return;
     this.targetLabel = targetLabel;
     this._applyStore();
+    // Monthly bars are derived from daily candles. Older PWA records can have
+    // only a short daily tail even though intraday history is present, so fill
+    // the daily source once instead of leaving the user with a few months.
+    const tf = getTimeframe(targetLabel);
+    const layer = this.store.layerFor(tf);
+    if (targetLabel === '1M' && layer.name !== 'd1' || targetLabel === '1M' && this.store.d1.length < 120) {
+      this._ensureMonthlyHistory();
+    }
+  }
+
+  async _ensureMonthlyHistory() {
+    if (this.loadingOlder || !this.symbolMeta || !this.store || this.store.d1.length >= 120) return;
+    this.loadingOlder = true;
+    try {
+      const daily = await fetchLayer(this.symbolMeta.code, 86400, HISTORY_PAGES, this.socket);
+      this.store.mergeLayer('d1', daily);
+      this.store.historyVersion = HISTORY_CACHE_VERSION;
+      this.store.flushNow();
+      if (this.targetLabel === '1M') this._applyStore();
+    } catch (e) {
+      this.callbacks && this.callbacks.onError && this.callbacks.onError('MONTHLY HISTORY FAILED: ' + (e.message || e));
+    } finally {
+      this.loadingOlder = false;
+    }
   }
 
   // Extend the persistent source layer one page backward when the user pans
