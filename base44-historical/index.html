@@ -419,6 +419,46 @@
   ::-webkit-scrollbar-thumb { background: var(--panel2); border-radius: 5px; border: 2px solid transparent; background-clip: content-box; }
   ::-webkit-scrollbar-track { background: transparent; }
 
+  /* ---------- drawing properties panel ---------- */
+  #stylePop { position: absolute; right: 12px; top: 10px; z-index: 40; width: min(360px, calc(100% - 24px)); max-height: calc(100% - 20px); display: flex; flex-direction: column; overflow: hidden; background: color-mix(in srgb, var(--panel) 98%, transparent); border: 1px solid var(--border); border-radius: 11px; box-shadow: 0 14px 36px rgba(0,0,0,.42); backdrop-filter: blur(9px); }
+  #stylePop .properties-inner { display: flex; flex-direction: column; min-height: 0; }
+  .prop-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+  .prop-title-wrap { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .prop-title-wrap strong { color: var(--text); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prop-kicker, .prop-section-title { color: var(--faint); font-size: 9px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+  .prop-close { margin-left: auto; color: var(--muted); font-size: 20px; line-height: 1; padding: 2px 5px; border-radius: 5px; }
+  .prop-close:hover { color: var(--text); background: var(--panel2); }
+  .prop-tabs { display: flex; gap: 2px; padding: 5px 8px 0; border-bottom: 1px solid var(--border); }
+  .prop-tab { flex: 1; padding: 8px 5px; color: var(--muted); border-bottom: 2px solid transparent; font-size: 11px; font-weight: 600; }
+  .prop-tab:hover { color: var(--text); }
+  .prop-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .prop-body { overflow-y: auto; min-height: 0; padding: 12px 14px; }
+  .pfield { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
+  .pfield-label { flex: 0 0 94px; color: var(--muted); font-size: 10.5px; }
+  .pfield-hint { color: var(--faint); font-size: 9px; }
+  .pinput { min-width: 0; flex: 1; height: 29px; padding: 5px 8px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; font-size: 11.5px; }
+  .pinput:focus { border-color: var(--accent); outline: none; }
+  .pcolor { width: 34px; height: 27px; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+  .prop-section { padding: 4px 0 8px; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); margin-bottom: 10px; }
+  .prop-swatches { display: flex; gap: 7px; margin: 0 0 12px 103px; }
+  .prop-swatches .swatch { width: 21px; height: 21px; border: 2px solid transparent; border-radius: 6px; }
+  .prop-swatches .swatch.on { border-color: var(--text); box-shadow: 0 0 0 1px var(--accent); }
+  .prop-range { flex: 1; display: flex; align-items: center; gap: 9px; }
+  .prop-range input { flex: 1; accent-color: var(--accent); }
+  .prop-range span { width: 35px; text-align: right; color: var(--muted); font: 10px ui-monospace, Menlo, monospace; }
+  .prop-note { margin: 0 0 12px; padding: 8px 9px; color: var(--faint); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; font-size: 10px; line-height: 1.4; }
+  .coord-card { margin: 0 0 10px; padding: 9px 9px 2px; border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, var(--bg) 70%, var(--panel)); }
+  .coord-title { margin-bottom: 8px; color: var(--text); font-size: 11px; font-weight: 700; }
+  .coord-card .pfield { margin-bottom: 7px; }
+  .coord-card .pfield-label { flex-basis: 82px; font-size: 9.5px; }
+  .prop-stats { display: grid; grid-template-columns: 1fr auto; gap: 7px 10px; padding: 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 7px; color: var(--muted); font-size: 10px; }
+  .prop-stats strong { color: var(--text); text-align: right; font: 11px ui-monospace, Menlo, monospace; }
+  .prop-check { display: flex; align-items: center; gap: 9px; margin: 0 0 13px; color: var(--text); font-size: 11.5px; }
+  .prop-check input { width: 15px; height: 15px; accent-color: var(--accent); }
+  .prop-foot { display: flex; align-items: center; gap: 7px; padding: 10px 14px; border-top: 1px solid var(--border); }
+  .prop-foot .btn { padding: 6px 10px; font-size: 11px; }
+  .prop-spacer { flex: 1; }
+
   /* ---------- interaction polish ---------- */
   #symbolBtn, .tfbtn, .tbtn, .ltbtn, #zoomctl button, #infoPill, #marketTab,
   .dmrow .dmbtn, #stylePop .spbtn, .btn, .mprow, .symrow {
@@ -917,11 +957,15 @@ function dashPatternFor(d) {
   return DASH_PATTERNS[key] != null ? DASH_PATTERNS[key] : DASH_PATTERNS.solid;
 }
 
+function drawingDefaultName(type) {
+  return ({ trendline: 'Trend Line', vertical: 'Vertical Line', horizontal: 'Horizontal', fibonacci: 'Fibonacci', long_position: 'Long Position', short_position: 'Short Position', rectangle: 'Rectangle', text: 'Text' }[type] || 'Drawing');
+}
+
 function createDrawing(type, points) {
   return {
     id: 'dw_' + Date.now().toString(36) + '_' + (++__drawSeq),
-    type, points, color: DEFAULT_DRAW_COLOR, hidden: false,
-    locked: false, opacity: 1, width: 2, dash: 'solid',
+    name: drawingDefaultName(type), type, points, color: DEFAULT_DRAW_COLOR, hidden: false,
+    locked: false, opacity: 1, width: 2, dash: 'solid', visibilityAll: true,
     ...(type === 'rectangle' ? { fillColor: DEFAULT_DRAW_COLOR, fillOpacity: 0.15 } : {}),
     ...(type === 'text' ? { text: '', fontSize: 14, fontWeight: 'normal', fontStyle: 'normal', textAlign: 'left', textBackground: false, textBackgroundColor: '#0b0f0d', textPadding: 4 } : {}),
   };
@@ -4509,7 +4553,7 @@ function renderDrawMgr() {
     return el('div', { class: 'dmrow' + (selected ? ' sel' : '') },
       el('span', { class: 'ic ' + (d.hidden ? 'off' : 'on'), html: icon(TYPE_ICON[d.type] || 'slash', 14) }),
       el('div', { class: 'dmmain' },
-        el('div', { class: 'dmtype' + (d.hidden ? ' hidden' : '') }, TYPE_LABEL[d.type] || d.type),
+        el('div', { class: 'dmtype' + (d.hidden ? ' hidden' : '') }, d.name || TYPE_LABEL[d.type] || d.type),
         el('div', { class: 'dmpts' }, label)
       ),
       el('button', {
@@ -4536,6 +4580,7 @@ function renderDrawMgr() {
 
 function selectDrawing(id) {
   state.selectedId = id;
+  drawingDraft = id == null ? null : structuredClone(state.drawings.find((d) => d.id === id) || null);
   state.activeTool = 'cursor';
   state.mgrOpen = false;
   renderDrawMgr();
@@ -4543,137 +4588,141 @@ function selectDrawing(id) {
   syncAll();
 }
 
-/* ---------------- drawing style popup ---------------- */
-// Floating panel anchored to the selected drawing: color, thickness,
-// solid/dashed/dotted line style — and for text drawings, content + font size.
+/* ---------------- drawing properties ---------------- */
 const STYLE_COLORS = ['#4a9eff', '#26a69a', '#ef5350', '#f0b90b', '#ab47bc', '#ff7043', '#22c55e', '#e5e7eb'];
 const STYLE_WIDTHS = [1, 2, 3, 4, 6];
+let drawingDraft = null;
+let propertiesTab = 'style';
 
 function currentDrawing() {
   return state.drawings.find((d) => d.id === state.selectedId) || null;
 }
 
-// Style changes must NOT rebuild the popup (that would drop the text input's
-// focus): mutate, persist and redraw the canvas only.
 function patchDrawingLight(id, patch) {
   state.drawings = state.drawings.map((x) => (x.id === id ? { ...x, ...patch } : x));
   persistDrawings();
   if (canvas) canvas.update({ drawings: state.drawings });
 }
 
+function updateDraft(patch) {
+  if (!drawingDraft) return;
+  drawingDraft = { ...drawingDraft, ...patch };
+  const pop = document.getElementById('stylePop');
+  if (pop) pop.dataset.draftVersion = String(Date.now());
+  if (canvas) canvas.update({ drawings: state.drawings });
+}
+
+function updateDraftPoint(index, key, value) {
+  if (!drawingDraft || !drawingDraft.points || !drawingDraft.points[index]) return;
+  const points = drawingDraft.points.map((pt, i) => i === index ? { ...pt, [key]: value } : pt);
+  updateDraft({ points });
+}
+
+function propField(label, control, hint) {
+  return el('label', { class: 'pfield' }, el('span', { class: 'pfield-label' }, label), control, hint ? el('span', { class: 'pfield-hint' }, hint) : null);
+}
+
+function draftText(key, placeholder) {
+  return el('input', { class: 'pinput', type: 'text', value: drawingDraft[key] || '', placeholder, oninput: (e) => updateDraft({ [key]: e.target.value }) });
+}
+
+function draftNumber(value, oninput, step = 'any') {
+  return el('input', { class: 'pinput mono', type: 'number', step, value: value == null ? '' : String(value), oninput });
+}
+
+function buildPropertiesPanel(d) {
+  const pop = el('div', { class: 'properties-inner' });
+  const title = d.name || TYPE_LABEL[d.type] || d.type;
+  const header = el('div', { class: 'prop-head' },
+    el('div', { class: 'prop-title-wrap' }, el('span', { class: 'prop-kicker' }, 'DRAWING PROPERTIES'), el('strong', {}, title)),
+    el('button', { class: 'prop-close', title: 'Close', onclick: () => cancelDrawingDraft() }, '×')
+  );
+  pop.appendChild(header);
+  const tabs = el('div', { class: 'prop-tabs' }, ...['style', 'coordinates', 'visibility'].map((tab) => el('button', { class: 'prop-tab' + (propertiesTab === tab ? ' active' : ''), onclick: () => { propertiesTab = tab; renderStylePopup(true); } }, tab[0].toUpperCase() + tab.slice(1))));
+  pop.appendChild(tabs);
+  const body = el('div', { class: 'prop-body' });
+
+  if (propertiesTab === 'style') {
+    body.appendChild(propField('Name', draftText('name', TYPE_LABEL[d.type] || 'Drawing')));
+    body.appendChild(el('div', { class: 'prop-section' }, el('span', { class: 'prop-section-title' }, 'LINE STYLE')));
+    body.appendChild(el('div', { class: 'prop-swatches' }, ...STYLE_COLORS.map((c) => el('button', { class: 'swatch' + ((d.color || DEFAULT_DRAW_COLOR) === c ? ' on' : ''), style: 'background:' + c, title: c, onclick: () => { updateDraft({ color: c }); renderStylePopup(true); } }))));
+    body.appendChild(propField('Custom color', el('input', { class: 'pcolor', type: 'color', value: /^#[0-9a-fA-F]{6}$/.test(d.color || '') ? d.color : DEFAULT_DRAW_COLOR, oninput: (e) => updateDraft({ color: e.target.value }) })));
+    body.appendChild(propField('Width', el('select', { class: 'pinput', onchange: (e) => updateDraft({ width: +e.target.value }) }, ...STYLE_WIDTHS.map((w) => el('option', { value: String(w), selected: (d.width || 2) === w ? 'selected' : null }, w + ' px')))));
+    body.appendChild(propField('Line style', el('select', { class: 'pinput', onchange: (e) => updateDraft({ dash: e.target.value }) }, ...['solid', 'dashed', 'dotted'].map((k) => el('option', { value: k, selected: (d.dash || 'solid') === k ? 'selected' : null }, k[0].toUpperCase() + k.slice(1))))));
+    const opacity = d.opacity == null ? 1 : d.opacity;
+    body.appendChild(propField('Opacity', el('div', { class: 'prop-range' }, el('input', { type: 'range', min: '0.1', max: '1', step: '0.05', value: String(opacity), oninput: (e) => { updateDraft({ opacity: +e.target.value }); e.target.nextElementSibling.textContent = Math.round(+e.target.value * 100) + '%'; } }), el('span', {}, Math.round(opacity * 100) + '%'))));
+    if (d.type === 'rectangle') {
+      body.appendChild(el('div', { class: 'prop-section' }, el('span', { class: 'prop-section-title' }, 'FILL')));
+      body.appendChild(propField('Fill color', el('input', { class: 'pcolor', type: 'color', value: d.fillColor || d.color || DEFAULT_DRAW_COLOR, oninput: (e) => updateDraft({ fillColor: e.target.value }) })));
+      const fillOpacity = d.fillOpacity == null ? 0.15 : d.fillOpacity;
+      body.appendChild(propField('Fill opacity', el('input', { type: 'range', min: '0', max: '0.8', step: '0.05', value: String(fillOpacity), oninput: (e) => updateDraft({ fillOpacity: +e.target.value }) })));
+    }
+    if (d.type === 'text') {
+      body.appendChild(propField('Text', draftText('text', 'Type text…')));
+      body.appendChild(propField('Text size', el('input', { class: 'pinput mono', type: 'number', min: '8', max: '72', value: String(d.fontSize || 14), oninput: (e) => updateDraft({ fontSize: +e.target.value || 14 }) })));
+    }
+  } else if (propertiesTab === 'coordinates') {
+    body.appendChild(el('div', { class: 'prop-note' }, 'Edit exact chart coordinates. Timestamp values use Unix milliseconds.'));
+    (d.points || []).forEach((pt, i) => {
+      const label = d.type === 'long_position' || d.type === 'short_position' ? ['Entry', 'Stop loss', 'Take profit'][i] || ('Point ' + (i + 1)) : 'Point ' + (i + 1);
+      body.appendChild(el('div', { class: 'coord-card' }, el('div', { class: 'coord-title' }, label), propField('Timestamp (ms)', draftNumber(pt.timestamp, (e) => updateDraftPoint(i, 'timestamp', Number(e.target.value) || 0), '1')), propField('Price', draftNumber(pt.price, (e) => updateDraftPoint(i, 'price', Number(e.target.value) || 0)))));
+    });
+    if (d.type === 'long_position' || d.type === 'short_position') {
+      const rr = riskRewardStats(d);
+      body.appendChild(el('div', { class: 'prop-stats' }, el('span', {}, 'R:R'), el('strong', {}, rr.valid ? '1:' + rr.rr.toFixed(2) : '—'), el('span', {}, 'Risk'), el('strong', {}, formatPrice(rr.risk, computeChartData().decimals)), el('span', {}, 'Reward'), el('strong', {}, formatPrice(rr.reward, computeChartData().decimals))));
+    }
+  } else {
+    body.appendChild(el('div', { class: 'prop-section' }, el('span', { class: 'prop-section-title' }, 'DISPLAY')));
+    body.appendChild(el('label', { class: 'prop-check' }, el('input', { type: 'checkbox', checked: d.hidden ? null : 'checked', onchange: (e) => updateDraft({ hidden: !e.target.checked }) }), 'Show drawing'));
+    body.appendChild(el('label', { class: 'prop-check' }, el('input', { type: 'checkbox', checked: d.locked ? 'checked' : null, onchange: (e) => updateDraft({ locked: e.target.checked }) }), 'Lock drawing'));
+    body.appendChild(el('label', { class: 'prop-check' }, el('input', { type: 'checkbox', checked: d.visibilityAll === false ? null : 'checked', onchange: (e) => updateDraft({ visibilityAll: e.target.checked }) }), 'Show on all timeframes'));
+    body.appendChild(el('div', { class: 'prop-note' }, 'Timeframe-specific visibility rules can be added without changing the stored drawing coordinates.'));
+  }
+  pop.appendChild(body);
+  pop.appendChild(el('div', { class: 'prop-foot' }, el('button', { class: 'btn danger', onclick: () => deleteDrawing(d.id) }, 'Delete'), el('span', { class: 'prop-spacer' }), el('button', { class: 'btn', onclick: () => cancelDrawingDraft() }, 'Cancel'), el('button', { class: 'btn primary', onclick: () => applyDrawingDraft() }, 'Apply')));
+  return pop;
+}
+
 function ensureStylePopup() {
   let pop = document.getElementById('stylePop');
-  if (!pop) {
-    pop = el('div', { id: 'stylePop' });
-    $('#stage').appendChild(pop);
-  }
+  if (!pop) { pop = el('div', { id: 'stylePop' }); $('#stage').appendChild(pop); }
   return pop;
 }
 
-function buildStylePopContent(d) {
-  const dashLabel = { solid: '———', dashed: '– – –', dotted: '· · ·' };
-  const pop = el('div');
-
-  pop.appendChild(el('div', { class: 'sprow' },
-    ...STYLE_COLORS.map((c) => el('button', {
-      class: 'swatch' + ((d.color || DEFAULT_DRAW_COLOR) === c ? ' on' : ''),
-      style: 'background:' + c,
-      title: c,
-      onclick: (e) => {
-        patchDrawingLight(d.id, { color: c });
-        for (const b of e.currentTarget.parentElement.querySelectorAll('.swatch')) b.classList.toggle('on', b.title === c);
-      },
-    })),
-    el('input', {
-      type: 'color', value: /^#[0-9a-fA-F]{6}$/.test(d.color || '') ? d.color : '#4a9eff',
-      title: 'Custom color',
-      oninput: (e) => patchDrawingLight(d.id, { color: e.target.value }),
-    })
-  ));
-
-  pop.appendChild(el('div', { class: 'sprow' },
-    el('span', { class: 'splabel' }, 'PX'),
-    ...STYLE_WIDTHS.map((w) => el('button', {
-      class: 'spbtn' + ((d.width || 2) === w ? ' on' : ''),
-      onclick: (e) => {
-        patchDrawingLight(d.id, { width: w });
-        for (const b of e.currentTarget.parentElement.querySelectorAll('.spbtn')) if (/^\d+$/.test(b.textContent)) b.classList.toggle('on', b.textContent === String(w));
-      },
-    }, String(w))),
-    el('span', { class: 'splabel', style: 'margin-left:4px;' }, 'LINE'),
-    ...['solid', 'dashed', 'dotted'].map((k) => el('button', {
-      class: 'spbtn' + ((d.dash || (d.type === 'horizontal' ? 'dashed' : 'solid')) === k ? ' on' : ''),
-      title: k,
-      onclick: (e) => {
-        patchDrawingLight(d.id, { dash: k });
-        for (const b of e.currentTarget.parentElement.querySelectorAll('.spbtn[title]')) b.classList.toggle('on', b.title === k);
-      },
-      }, dashLabel[k]))
-  ));
-
-  pop.appendChild(el('div', { class: 'sprow' },
-    el('span', { class: 'splabel' }, 'OPACITY'),
-    el('input', { type: 'range', min: '0.1', max: '1', step: '0.05', value: String(d.opacity == null ? 1 : d.opacity), title: 'Drawing opacity', oninput: (e) => patchDrawingLight(d.id, { opacity: +e.target.value }) }),
-    el('span', { class: 'splabel' }, Math.round((d.opacity == null ? 1 : d.opacity) * 100) + '%')
-  ));
-
-  if (d.type === 'text') {
-    pop.appendChild(el('div', { class: 'sprow' },
-      el('span', { class: 'splabel' }, 'SIZE'),
-      el('select', { onchange: (e) => patchDrawingLight(d.id, { fontSize: +e.target.value }) },
-        ...[10, 12, 14, 18, 22, 28].map((s) => el('option', { value: String(s), selected: (d.fontSize || 14) === s ? '' : null }, s + ' px'))
-      ),
-      el('input', {
-        type: 'text', value: d.text || '', placeholder: 'Type text…',
-        oninput: (e) => patchDrawingLight(d.id, { text: e.target.value }),
-      }),
-      el('button', { class: 'spbtn' + (d.fontWeight === 'bold' ? ' on' : ''), title: 'Bold', onclick: () => patchDrawingLight(d.id, { fontWeight: d.fontWeight === 'bold' ? 'normal' : 'bold' }) }, 'B'),
-      el('button', { class: 'spbtn' + (d.fontStyle === 'italic' ? ' on' : ''), title: 'Italic', onclick: () => patchDrawingLight(d.id, { fontStyle: d.fontStyle === 'italic' ? 'normal' : 'italic' }) }, 'I')
-    ));
-    pop.appendChild(el('div', { class: 'sprow' },
-      el('span', { class: 'splabel' }, 'ALIGN'),
-      ...['left', 'center', 'right'].map((align) => el('button', { class: 'spbtn' + ((d.textAlign || 'left') === align ? ' on' : ''), title: align, onclick: () => patchDrawingLight(d.id, { textAlign: align }) }, align[0].toUpperCase())),
-      el('label', { class: 'checkrow', style: 'font-size:10px;' }, el('input', { type: 'checkbox', checked: d.textBackground ? '' : null, onchange: (e) => patchDrawingLight(d.id, { textBackground: e.target.checked }) }), 'BG')
-    ));
-  }
-
-  if (d.type === 'rectangle') {
-    pop.appendChild(el('div', { class: 'sprow' },
-      el('span', { class: 'splabel' }, 'FILL'),
-      el('input', { type: 'color', value: /^#[0-9a-fA-F]{6}$/.test(d.fillColor || '') ? d.fillColor : (d.color || DEFAULT_DRAW_COLOR), title: 'Fill color', oninput: (e) => patchDrawingLight(d.id, { fillColor: e.target.value }) }),
-      el('input', { type: 'range', min: '0', max: '0.8', step: '0.05', value: String(d.fillOpacity == null ? 0.15 : d.fillOpacity), title: 'Fill opacity', oninput: (e) => patchDrawingLight(d.id, { fillOpacity: +e.target.value }) })
-    ));
-  }
-
-  pop.appendChild(el('div', { class: 'sprow' },
-    el('button', { class: 'spbtn' + (d.locked ? ' on' : ''), title: d.locked ? 'Unlock drawing' : 'Lock drawing', onclick: () => toggleLockDrawing(d.id) }, d.locked ? 'Locked' : 'Lock'),
-    el('button', { class: 'spbtn del', title: 'Delete drawing', onclick: () => deleteDrawing(d.id) }, 'Delete'),
-    el('button', { class: 'spbtn', title: 'Close', onclick: () => selectDrawing(null) }, 'Done')
-  ));
-  return pop;
+function applyDrawingDraft() {
+  if (!drawingDraft || !state.selectedId) return;
+  pushHistory();
+  state.drawings = state.drawings.map((d) => d.id === state.selectedId ? { ...drawingDraft } : d);
+  persistDrawings();
+  if (canvas) canvas.update({ drawings: state.drawings });
+  const id = state.selectedId;
+  drawingDraft = structuredClone(state.drawings.find((d) => d.id === id));
+  renderDrawMgr();
+  renderStylePopup(true);
+  syncAll();
 }
 
-function renderStylePopup() {
+function cancelDrawingDraft() {
+  drawingDraft = null;
+  state.selectedId = null;
+  const pop = document.getElementById('stylePop');
+  if (pop) pop.remove();
+  renderDrawMgr();
+  renderLeftbar();
+  syncAll();
+}
+
+function renderStylePopup(force = false) {
   const d = currentDrawing();
   const stage = $('#stage');
-  if (!d || !stage) {
-    const pop = document.getElementById('stylePop');
-    if (pop) pop.remove();
-    return;
-  }
+  if (!d || !stage) { const pop = document.getElementById('stylePop'); if (pop) pop.remove(); return; }
   const pop = ensureStylePopup();
-  if (!stage.contains(pop)) stage.appendChild(pop);
-  if (pop.dataset.forId !== d.id) {
+  if (force || pop.dataset.forId !== d.id) {
     pop.dataset.forId = d.id;
     pop.innerHTML = '';
-    pop.appendChild(buildStylePopContent(d));
+    pop.appendChild(buildPropertiesPanel(drawingDraft || d));
   }
-  // Keep properties in a predictable bottom-right location instead of making
-  // the panel jump around as the selected drawing moves or the chart pans.
-  pop.style.left = 'auto';
-  pop.style.top = 'auto';
-  pop.style.right = '12px';
-  pop.style.bottom = '12px';
+  pop.style.left = 'auto'; pop.style.top = '10px'; pop.style.right = '12px'; pop.style.bottom = 'auto';
 }
 
 // Modal editor shown when a text drawing is placed (and for new text notes).
@@ -5564,7 +5613,10 @@ const canvasCallbacks = {
     pushHistory();
     state.drawings = [...state.drawings, d];
     state.activeTool = 'cursor';
-    if (d.type === 'long_position' || d.type === 'short_position') state.selectedId = d.id;
+    if (d.type === 'long_position' || d.type === 'short_position') {
+      state.selectedId = d.id;
+      drawingDraft = structuredClone(d);
+    }
     persistDrawings();
     renderLeftbar();
     syncAll();
@@ -5585,6 +5637,7 @@ const canvasCallbacks = {
     state.drawings = state.drawings.map((d) =>
       d.id === id ? { ...d, points: d.points.map((p, i) => (i === pointIndex ? point : p)) } : d
     );
+    if (drawingDraft && drawingDraft.id === id) updateDraftPoint(pointIndex, 'timestamp', point.timestamp), updateDraftPoint(pointIndex, 'price', point.price);
     persistDrawings();
     syncAll();
   },
@@ -5594,6 +5647,7 @@ const canvasCallbacks = {
         ? { ...d, points: d.points.map((p) => ({ timestamp: p.timestamp + dTs, price: p.price + dPrice })) }
         : d
     );
+    if (drawingDraft && drawingDraft.id === id) drawingDraft = { ...drawingDraft, points: drawingDraft.points.map((p) => ({ timestamp: p.timestamp + dTs, price: p.price + dPrice })) };
     persistDrawings();
     syncAll();
   },
@@ -5609,18 +5663,13 @@ const canvasCallbacks = {
       else if (edge === 'right') { if (ts0 >= ts1) ts0 = snapped.timestamp; else ts1 = snapped.timestamp; }
       return { ...d, points: [{ timestamp: ts0, price: pr0 }, { timestamp: ts1, price: pr1 }] };
     });
+    if (drawingDraft && drawingDraft.id === id) drawingDraft = structuredClone(state.drawings.find((d) => d.id === id));
     persistDrawings();
     syncAll();
   },
   onSelectDrawing: (id) => {
-    state.selectedId = id;
-    if (id != null) {
-      state.activeTool = 'cursor';
-      state.mgrOpen = false;
-    }
-    renderLeftbar();
-    renderDrawMgr();
-    syncAll();
+    if (id == null) cancelDrawingDraft();
+    else selectDrawing(id);
   },
   onBeginEdit: () => {
     pushHistory();
