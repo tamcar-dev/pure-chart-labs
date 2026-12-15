@@ -1953,11 +1953,18 @@ class DerivFeed {
     const source = this.store[layer.name] || [];
     const oldest = source[0] && source[0].timestamp;
     if (!Number.isFinite(oldest)) return false;
+    // HistStore.layerFor uses milliseconds for cache comparisons, while the
+    // Deriv ticks_history API requires granularity in seconds.
+    const granularitySeconds = layer.name === 'm1' ? 60
+      : layer.name === 'h1' ? 3600
+      : layer.name === 'd1' ? 86400
+      : null;
+    if (!granularitySeconds) return false;
     this.loadingOlder = true;
     try {
       const page = await fetchCandlesPage(
         this.symbolMeta.code,
-        layer.gran,
+        granularitySeconds,
         String(Math.floor(oldest / 1000) - 1),
         HISTORY_PAGE_SIZE,
         this.socket
