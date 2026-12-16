@@ -396,6 +396,103 @@
   .statgrid .k { color: var(--faint); font-weight: 600; letter-spacing: .06em; font-size: 10px; text-transform: uppercase; align-self: center; }
   .statgrid .v { font-family: ui-monospace, Menlo, monospace; color: var(--text); text-align: right; }
 
+  /* ---------- refreshed settings experience ---------- */
+  #modalRoot .overlay.settings-overlay { align-items: center; padding: 18px; backdrop-filter: blur(8px); }
+  .modal.settings-modal { width: min(920px, 96vw); max-height: min(760px, 92vh); border-radius: 18px; border-color: var(--border-strong); box-shadow: 0 30px 90px rgba(0,0,0,.52); animation: settings-enter .18s ease-out; }
+  @keyframes settings-enter { from { opacity: 0; transform: translateY(8px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  .settings-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 24px 28px 20px; border-bottom: 1px solid var(--border); background: linear-gradient(115deg, color-mix(in srgb, var(--accent) 8%, var(--panel)), var(--panel) 58%); }
+  .settings-eyebrow { display: block; margin-bottom: 7px; color: var(--accent); font-size: 9px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+  .settings-top h2 { margin: 0; color: var(--text); font-size: 23px; line-height: 1.15; letter-spacing: -.04em; }
+  .settings-top p { margin: 7px 0 0; color: var(--muted); font-size: 12.5px; }
+  .settings-close { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 9px; color: var(--muted); background: color-mix(in srgb, var(--panel2) 65%, transparent); }
+  .settings-close:hover { border-color: var(--border-strong); color: var(--text); background: var(--panel2); }
+  .settings-layout { display: grid; grid-template-columns: 205px minmax(0, 1fr); flex: 1; min-height: 0; }
+  .settings-nav { display: flex; flex-direction: column; gap: 5px; padding: 18px 12px; border-right: 1px solid var(--border); background: color-mix(in srgb, var(--bg) 34%, var(--panel)); }
+  .settings-nav-label { padding: 0 10px 8px; color: var(--faint); font-size: 9px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
+  .settings-nav-item { display: flex; align-items: center; gap: 11px; width: 100%; padding: 10px; border: 1px solid transparent; border-radius: 10px; text-align: left; color: var(--muted); transition: background .15s ease, color .15s ease, border-color .15s ease; }
+  .settings-nav-item:hover { color: var(--text); background: var(--panel2); }
+  .settings-nav-item[aria-pressed="true"] { color: var(--text); border-color: color-mix(in srgb, var(--accent) 28%, var(--border)); background: color-mix(in srgb, var(--accent) 9%, var(--panel)); box-shadow: inset 2px 0 var(--accent); }
+  .settings-nav-icon { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: var(--panel2); color: var(--faint); }
+  .settings-nav-item[aria-pressed="true"] .settings-nav-icon { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel2)); }
+  .settings-nav-copy { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .settings-nav-copy strong { font-size: 12px; font-weight: 700; }
+  .settings-nav-copy small { color: var(--faint); font-size: 10px; }
+  .settings-panels { min-width: 0; min-height: 0; overflow-y: auto; padding: 26px 30px 30px; }
+  .settings-page { animation: settings-enter .14s ease-out; }
+  .settings-page-heading { margin-bottom: 20px; }
+  .settings-page-heading .kicker { display: block; margin-bottom: 5px; color: var(--accent); font-size: 9px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
+  .settings-page-heading h3 { margin: 0; font-size: 18px; letter-spacing: -.025em; }
+  .settings-page-heading p { margin: 5px 0 0; color: var(--muted); font-size: 11.5px; line-height: 1.55; }
+  .settings-card { margin-bottom: 16px; overflow: hidden; border: 1px solid var(--border); border-radius: 13px; background: color-mix(in srgb, var(--panel) 70%, var(--bg)); }
+  .settings-card-head { display: flex; align-items: center; gap: 11px; padding: 15px 17px 13px; }
+  .settings-card-icon { flex: none; width: 31px; height: 31px; display: grid; place-items: center; border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border)); border-radius: 9px; color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel2)); }
+  .settings-card-head strong { display: block; font-size: 12px; font-weight: 750; }
+  .settings-card-head small { display: block; margin-top: 2px; color: var(--faint); font-size: 10.5px; }
+  .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 64px; padding: 13px 17px; border-top: 1px solid color-mix(in srgb, var(--border) 74%, transparent); }
+  .settings-row-copy { min-width: 0; }
+  .settings-row-copy strong { display: block; color: var(--text); font-size: 12px; font-weight: 650; }
+  .settings-row-copy small { display: block; max-width: 390px; margin-top: 3px; color: var(--faint); font-size: 10.5px; line-height: 1.45; }
+  .settings-segment { flex: none; display: inline-flex; gap: 3px; padding: 3px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); }
+  .settings-segment button { min-width: 76px; padding: 7px 12px; border-radius: 6px; color: var(--muted); font-size: 11px; font-weight: 650; }
+  .settings-segment button:hover { color: var(--text); }
+  .settings-segment button[aria-pressed="true"] { color: var(--accent-contrast); background: var(--accent); box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 20%, transparent); }
+  .settings-palette-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0 17px 17px; }
+  .settings-palette { display: flex; align-items: center; gap: 10px; min-height: 55px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px; text-align: left; background: var(--bg); color: var(--muted); transition: border-color .15s ease, background .15s ease; }
+  .settings-palette:hover { border-color: var(--border-strong); color: var(--text); }
+  .settings-palette[aria-pressed="true"] { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 7%, var(--bg)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent); }
+  .palette-pair { flex: none; display: flex; align-items: center; gap: 4px; }
+  .palette-candle { position: relative; display: block; width: 8px; height: 19px; border-radius: 2px; background: var(--candle-color); }
+  .palette-candle::before { position: absolute; top: -4px; bottom: -4px; left: 3px; z-index: 0; width: 2px; background: var(--candle-color); content: ''; }
+  .palette-candle::after { position: absolute; inset: 4px 0; z-index: 1; border-radius: 1px; background: var(--candle-color); content: ''; }
+  .settings-palette span:last-child { font-size: 11px; font-weight: 650; }
+  .settings-switch { position: relative; flex: none; display: inline-flex; align-items: center; cursor: pointer; }
+  .settings-switch input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .settings-switch input:focus-visible + .settings-toggle-track { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .settings-toggle-track { position: relative; display: block; width: 39px; height: 23px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--panel2); transition: background .16s ease, border-color .16s ease; }
+  .settings-toggle-thumb { position: absolute; top: 3px; left: 3px; width: 15px; height: 15px; border-radius: 50%; background: var(--muted); box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .16s ease, background .16s ease; }
+  .settings-switch input:checked + .settings-toggle-track { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 42%, var(--panel2)); }
+  .settings-switch input:checked + .settings-toggle-track .settings-toggle-thumb { transform: translateX(16px); background: var(--accent); }
+  .settings-select { width: min(235px, 44vw); padding: 9px 35px 9px 11px; border: 1px solid var(--border); border-radius: 9px; color: var(--text); background: var(--bg); font: inherit; font-size: 11.5px; }
+  .settings-storage-status { display: flex; align-items: center; gap: 9px; margin: 0 17px 14px; padding: 11px 12px; border: 1px solid color-mix(in srgb, var(--success) 24%, var(--border)); border-radius: 9px; color: var(--muted); background: color-mix(in srgb, var(--success) 6%, var(--bg)); font-size: 11px; }
+  .settings-storage-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 4px color-mix(in srgb, var(--success) 12%, transparent); }
+  .settings-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 17px 16px; }
+  .settings-actions .btn { min-height: 36px; font-size: 11px; }
+  .settings-inline-note { margin: 0 17px 16px; padding: 10px 12px; border-left: 2px solid var(--blue); border-radius: 0 8px 8px 0; color: var(--muted); background: color-mix(in srgb, var(--blue) 6%, var(--bg)); font-size: 10.5px; line-height: 1.5; }
+  .settings-danger-card { border-color: color-mix(in srgb, var(--red) 24%, var(--border)); }
+  .settings-danger-card .settings-card-icon { border-color: color-mix(in srgb, var(--red) 24%, var(--border)); color: var(--red); background: color-mix(in srgb, var(--red) 8%, var(--panel2)); }
+  .settings-footer { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 10px 24px; border-top: 1px solid var(--border); background: color-mix(in srgb, var(--bg) 22%, var(--panel)); }
+  .settings-saved { display: inline-flex; align-items: center; gap: 7px; color: var(--faint); font-size: 10.5px; }
+  .settings-saved::before { width: 7px; height: 7px; border-radius: 50%; background: var(--success); content: ''; }
+  .settings-footer .spacer { flex: 1; }
+  @media (max-width: 680px) {
+    #modalRoot .overlay.settings-overlay { padding: 9px; }
+    .modal.settings-modal { width: 100%; max-height: 94vh; border-radius: 14px; }
+    .settings-top { padding: 18px 18px 15px; }
+    .settings-top h2 { font-size: 20px; }
+    .settings-layout { display: flex; flex-direction: column; }
+    .settings-nav { flex-direction: row; gap: 5px; overflow-x: auto; padding: 10px 12px; border-right: 0; border-bottom: 1px solid var(--border); }
+    .settings-nav-label { display: none; }
+    .settings-nav-item { flex: none; width: auto; gap: 7px; padding: 7px 9px; }
+    .settings-nav-icon { width: 27px; height: 27px; }
+    .settings-nav-copy small { display: none; }
+    .settings-panels { padding: 19px 15px 22px; }
+    .settings-row { gap: 10px; padding-inline: 13px; }
+    .settings-card-head { padding-inline: 13px; }
+    .settings-palette-grid, .settings-actions { padding-inline: 13px; }
+    .settings-storage-status, .settings-inline-note { margin-inline: 13px; }
+    .settings-actions { padding-bottom: 13px; }
+    .settings-footer { padding-inline: 16px; }
+  }
+  @media (max-width: 420px) {
+    .settings-nav-item { padding: 7px; }
+    .settings-nav-copy strong { font-size: 10px; }
+    .settings-nav-icon { width: 25px; height: 25px; }
+    .settings-palette-grid { grid-template-columns: 1fr; }
+    .settings-row { align-items: flex-start; }
+    .settings-select { width: 145px; }
+    .settings-saved { font-size: 9.5px; }
+  }
+
   /* symbol picker */
   #symSearchBox { margin: 10px 14px 4px; position: relative; }
   #symSearchBox svg { position: absolute; left: 9px; top: 8px; color: var(--faint); }
@@ -5423,124 +5520,164 @@ async function exportOfflineBackup(status) {
 function openSettingsModal() {
   const modal = openModal('');
   const box = modal.querySelector('.modal');
-  box.appendChild(mdhead('Chart settings'));
-  const body = el('div', { class: 'mdbody' });
+  box.classList.add('settings-modal');
+  modal.querySelector('.overlay').classList.add('settings-overlay');
 
-  const seg = el('div', { class: 'seg' });
-  for (const t of ['dark', 'light']) {
-    seg.appendChild(el('button', {
-      class: settings.theme === t ? 'on' : '',
-      onclick: (e) => {
-        updateSettings({ theme: t, colorPreset: 'theme', colors: {} });
-        for (const b of seg.children) b.classList.toggle('on', b === e.currentTarget);
-      },
-    }, t === 'dark' ? 'Dark' : 'Light'));
-  }
-  body.appendChild(el('div', { class: 'field' }, el('label', {}, 'Theme'), seg));
-
-  const colorSeg = el('div', { class: 'seg' });
-  const colorPresets = [
-    ['theme', 'Theme'],
-    ['color_white', 'Color on White'],
-    ['green_black', 'Green on Black'],
-    ['black_white', 'Black on White'],
-  ];
-  for (const [value, label] of colorPresets) {
-    colorSeg.appendChild(el('button', {
-      class: (settings.colorPreset || 'theme') === value ? 'on' : '',
-      title: value === 'green_black' ? 'Monochrome green candles on a black chart' : label,
-      onclick: (e) => {
-        updateSettings({ colorPreset: value });
-        for (const b of colorSeg.children) b.classList.toggle('on', b === e.currentTarget);
-      },
-    }, label));
-  }
-  body.appendChild(el('div', { class: 'field' }, el('label', {}, 'Candle colors'), colorSeg));
-
-  const countdown = el('input', { type: 'checkbox', checked: settings.countdown !== false ? '' : null, onchange: (e) => updateSettings({ countdown: e.target.checked }) });
-  body.appendChild(el('div', { class: 'field' }, el('label', {}, 'Candle countdown'), el('label', { class: 'checkrow' }, countdown, 'Show time remaining on the active candle')));
-
-  const decSel = el('select', {
-    onchange: (e) => updateSettings({ decimals: e.target.value === 'auto' ? null : +e.target.value }),
-  }, el('option', { value: 'auto' }, 'Auto (from price / pip size)'));
-  for (let d = 0; d <= 8; d++) {
-    decSel.appendChild(el('option', { value: String(d), selected: settings.decimals === d ? '' : null }, String(d) + ' decimals'));
-  }
-  if (settings.decimals == null) decSel.value = 'auto';
-  body.appendChild(el('div', { class: 'field' }, el('label', {}, 'Price decimals'), decSel));
-
-  const grid = el('input', { type: 'checkbox', checked: settings.gridVisible !== false ? '' : null, onchange: (e) => updateSettings({ gridVisible: e.target.checked }) });
-  body.appendChild(el('div', { class: 'field' }, el('label', {}, 'Grid'), el('label', { class: 'checkrow' }, grid, 'Show price grid lines')));
-
-  const sep = el('input', { type: 'checkbox', checked: settings.separators !== false ? '' : null, onchange: (e) => updateSettings({ separators: e.target.checked }) });
-  body.appendChild(el('div', { class: 'field' }, el('label', {}, 'Period separators'), el('label', { class: 'checkrow' }, sep, 'Show vertical day-boundary lines')));
-
-  const tb = el('input', { type: 'checkbox', checked: settings.toolbarOpen !== false ? '' : null, onchange: (e) => updateSettings({ toolbarOpen: e.target.checked }) });
-  body.appendChild(el('div', { class: 'field' }, el('label', {}, 'Left toolbar'), el('label', { class: 'checkrow' }, tb, 'Show drawing toolbar')));
-
-  const storageStatus = el('div', { class: 'hint' }, 'Checking browser storage…');
-  const backupStatus = el('div', { class: 'hint' }, 'Export includes locally cached Deriv candles, drawings and settings.');
-  const requestStorageBtn = el('button', {
-    class: 'btn',
-    onclick: async (e) => {
-      e.currentTarget.disabled = true;
-      storageStatus.textContent = persistentStorageMessage(await requestPersistentStorage());
-      e.currentTarget.disabled = false;
-    },
-  }, 'Request persistent storage');
-  const backupBtn = el('button', {
-    class: 'btn',
-    onclick: async (e) => {
-      e.currentTarget.disabled = true;
-      await exportOfflineBackup(backupStatus);
-      e.currentTarget.disabled = false;
-    },
-  }, 'Export offline backup');
-  if (navigator.storage && navigator.storage.persisted) {
-    navigator.storage.persisted().then((persisted) => {
-      storageStatus.textContent = persistentStorageMessage({ supported: true, persisted: !!persisted });
-    }).catch(() => { storageStatus.textContent = persistentStorageMessage({ supported: false, persisted: false }); });
-  } else {
-    storageStatus.textContent = persistentStorageMessage({ supported: false, persisted: false });
-  }
-  body.appendChild(el('div', { class: 'field' },
-    el('label', {}, 'Offline storage & backup'),
-    el('div', { style: 'display:flex; gap:8px; flex-wrap:wrap;' }, requestStorageBtn, backupBtn),
-    storageStatus,
-    backupStatus,
-    el('div', { class: 'hint' }, 'Candles and drawings are saved on this device in IndexedDB. Offline prices do not update; the browser or user can still clear site data.')
-  ));
-
-  body.appendChild(el('div', { class: 'field' },
-    el('label', {}, 'Data'),
-    el('div', { style: 'display:flex; gap:8px; flex-wrap:wrap;' },
-      el('button', {
-        class: 'btn danger',
-        onclick: () => {
-          if (!state.drawings.length) return;
-          clearDrawings();
-        },
-      }, icon('trash', 13), 'Clear drawings for this instrument'),
-      el('button', {
-        class: 'btn',
-        onclick: () => {
-          if (!confirm('Reset all PureChart settings?')) return;
-          settings = { ...DEFAULT_SETTINGS };
-          Storage.saveSettings(settings);
-          closeModal();
-          syncAll();
-        },
-      }, 'Reset settings')
+  const closeButton = el('button', { class: 'settings-close', type: 'button', title: 'Close settings', 'aria-label': 'Close settings', html: icon('x', 17), onclick: closeModal });
+  box.appendChild(el('div', { class: 'settings-top' },
+    el('div', {},
+      el('span', { class: 'settings-eyebrow' }, 'Pure Chart · Preferences'),
+      el('h2', {}, 'Make it yours'),
+      el('p', {}, 'Fine-tune how your chart looks, feels, and saves.')
     ),
-    el('div', { class: 'hint' }, 'Drawings are stored per instrument in IndexedDB (with a localStorage migration mirror). Keyboard: +/− zoom · arrows pan · Del removes selected drawing · Ctrl+Z / Ctrl+Y undo & redo · F fullscreen · double-click resets zoom.')
+    closeButton
   ));
 
-  box.appendChild(body);
-  box.appendChild(el('div', { class: 'mdfoot' },
-    el('span', { style: 'font-size:11px; color: var(--faint);' }, 'PureChart — single-file build'),
-    el('span', { class: 'spacer' }),
-    el('button', { class: 'btn primary', onclick: closeModal }, 'Done')
+  const layout = el('div', { class: 'settings-layout' });
+  const nav = el('nav', { class: 'settings-nav', 'aria-label': 'Settings sections' }, el('span', { class: 'settings-nav-label' }, 'Preferences'));
+  const panels = el('div', { class: 'settings-panels' });
+  const pages = {};
+  const navButtons = {};
+  const pageHead = (kicker, title, description) => el('div', { class: 'settings-page-heading' },
+    el('span', { class: 'kicker' }, kicker), el('h3', {}, title), el('p', {}, description)
+  );
+  const card = (iconName, title, description, ...children) => el('section', { class: 'settings-card' },
+    el('div', { class: 'settings-card-head' }, el('span', { class: 'settings-card-icon', html: icon(iconName, 15) }), el('div', {}, el('strong', {}, title), el('small', {}, description))),
+    ...children
+  );
+  const row = (title, description, control) => el('div', { class: 'settings-row' },
+    el('div', { class: 'settings-row-copy' }, el('strong', {}, title), el('small', {}, description)), control
+  );
+  const toggle = (title, description, checked, onChange) => row(title, description,
+    el('label', { class: 'settings-switch' },
+      el('input', { type: 'checkbox', role: 'switch', checked: checked ? 'checked' : null, 'aria-label': title, onchange: onChange }),
+      el('span', { class: 'settings-toggle-track', 'aria-hidden': 'true' }, el('span', { class: 'settings-toggle-thumb' }))
+    )
+  );
+  const addPage = (id, iconName, label, hint, kicker, title, description) => {
+    const navButton = el('button', { class: 'settings-nav-item', type: 'button', 'aria-pressed': 'false', onclick: () => showPage(id) },
+      el('span', { class: 'settings-nav-icon', html: icon(iconName, 15) }),
+      el('span', { class: 'settings-nav-copy' }, el('strong', {}, label), el('small', {}, hint))
+    );
+    navButtons[id] = navButton;
+    nav.appendChild(navButton);
+    const page = el('section', { class: 'settings-page', role: 'tabpanel', 'aria-label': label, hidden: '' }, pageHead(kicker, title, description));
+    pages[id] = page;
+    panels.appendChild(page);
+    return page;
+  };
+  function showPage(id) {
+    for (const [key, page] of Object.entries(pages)) {
+      page.hidden = key !== id;
+      navButtons[key].setAttribute('aria-pressed', key === id ? 'true' : 'false');
+    }
+  }
+
+  const appearance = addPage('appearance', 'sun', 'Appearance', 'Theme & candle colors', 'Look and feel', 'A chart that feels like yours', 'Choose a comfortable theme and a candle palette that is easy to read at a glance.');
+  const themeButtons = [];
+  const themeControl = el('div', { class: 'settings-segment', role: 'group', 'aria-label': 'Chart theme' });
+  for (const [value, label] of [['dark', 'Dark'], ['light', 'Light']]) {
+    const button = el('button', { type: 'button', 'aria-pressed': settings.theme === value ? 'true' : 'false', onclick: () => {
+      updateSettings({ theme: value, colorPreset: 'theme', colors: {} });
+      for (const b of themeButtons) b.setAttribute('aria-pressed', b === button ? 'true' : 'false');
+    } }, label);
+    themeButtons.push(button);
+    themeControl.appendChild(button);
+  }
+  appearance.appendChild(card('sun', 'Interface theme', 'Set the chart workspace to light or dark.', row('Theme', 'Applies across the chart and controls.', themeControl)));
+
+  const colorPresets = [
+    { value: 'theme', label: 'Theme default', up: '#26a69a', down: '#ef5350' },
+    { value: 'color_white', label: 'Color on white', up: '#16a67a', down: '#e55d64' },
+    { value: 'green_black', label: 'Green on black', up: '#a8e84e', down: '#a8e84e' },
+    { value: 'black_white', label: 'Monochrome', up: '#f1f4f7', down: '#aeb8c2' },
+  ];
+  const paletteButtons = [];
+  const paletteGrid = el('div', { class: 'settings-palette-grid', role: 'group', 'aria-label': 'Candle color palette' });
+  for (const preset of colorPresets) {
+    const button = el('button', {
+      class: 'settings-palette', type: 'button', 'aria-pressed': (settings.colorPreset || 'theme') === preset.value ? 'true' : 'false',
+      title: preset.label, onclick: () => {
+        updateSettings({ colorPreset: preset.value });
+        for (const b of paletteButtons) b.setAttribute('aria-pressed', b === button ? 'true' : 'false');
+      },
+    },
+    el('span', { class: 'palette-pair', 'aria-hidden': 'true' },
+      el('i', { class: 'palette-candle', style: '--candle-color:' + preset.up }),
+      el('i', { class: 'palette-candle', style: '--candle-color:' + preset.down })
+    ),
+    el('span', {}, preset.label));
+    paletteButtons.push(button);
+    paletteGrid.appendChild(button);
+  }
+  appearance.appendChild(card('grid', 'Candle palette', 'A quick visual preview of each color scheme.', paletteGrid));
+
+  const chartPage = addPage('chart', 'list', 'Chart', 'Display & precision', 'Chart behavior', 'Keep the signal clear', 'Adjust the details around your candles without changing your saved drawings.');
+  const decimals = el('select', { class: 'settings-select', 'aria-label': 'Price decimals', onchange: (e) => updateSettings({ decimals: e.target.value === 'auto' ? null : +e.target.value }) },
+    el('option', { value: 'auto' }, 'Auto · recommended')
+  );
+  for (let d = 0; d <= 8; d++) decimals.appendChild(el('option', { value: String(d), selected: settings.decimals === d ? 'selected' : null }, d + ' decimal' + (d === 1 ? '' : 's')));
+  if (settings.decimals == null) decimals.value = 'auto';
+  chartPage.appendChild(card('list', 'Price & candle display', 'Choose the precision and chart details you want visible.',
+    row('Price precision', 'Auto follows the instrument’s price and pip size.', decimals),
+    toggle('Candle countdown', 'Show the time remaining on the active candle.', settings.countdown !== false, (e) => updateSettings({ countdown: e.target.checked })),
+    toggle('Price grid', 'Show horizontal price guide lines.', settings.gridVisible !== false, (e) => updateSettings({ gridVisible: e.target.checked })),
+    toggle('Period separators', 'Mark vertical day-boundary lines.', settings.separators !== false, (e) => updateSettings({ separators: e.target.checked })),
+    toggle('Drawing toolbar', 'Keep the drawing tools available at the left edge.', settings.toolbarOpen !== false, (e) => updateSettings({ toolbarOpen: e.target.checked }))
   ));
+
+  const storagePage = addPage('storage', 'upload', 'Storage', 'Offline & backup', 'Your data', 'Keep your workspace close', 'Pure Chart stores candles, drawings, and preferences on this device. Export a backup whenever you need one.');
+  const storageText = el('span', {}, 'Checking browser storage…');
+  const storageStatus = el('div', { class: 'settings-storage-status', role: 'status', 'aria-live': 'polite' }, el('span', { class: 'settings-storage-dot', 'aria-hidden': 'true' }), storageText);
+  const backupText = el('p', { class: 'settings-inline-note', role: 'status', 'aria-live': 'polite' }, 'Backup includes locally cached Deriv candles, drawings, and settings.');
+  const requestStorageBtn = el('button', { class: 'btn', type: 'button', onclick: async (e) => {
+    e.currentTarget.disabled = true;
+    storageText.textContent = persistentStorageMessage(await requestPersistentStorage());
+    e.currentTarget.disabled = false;
+  } }, 'Request persistent storage');
+  const backupBtn = el('button', { class: 'btn primary', type: 'button', onclick: async (e) => {
+    e.currentTarget.disabled = true;
+    await exportOfflineBackup(backupText);
+    e.currentTarget.disabled = false;
+  } }, icon('upload', 13), 'Export backup');
+  if (navigator.storage && navigator.storage.persisted) {
+    navigator.storage.persisted().then((persisted) => { storageText.textContent = persistentStorageMessage({ supported: true, persisted: !!persisted }); })
+      .catch(() => { storageText.textContent = persistentStorageMessage({ supported: false, persisted: false }); });
+  } else {
+    storageText.textContent = persistentStorageMessage({ supported: false, persisted: false });
+  }
+  storagePage.appendChild(card('upload', 'Offline storage & backup', 'Protect locally saved chart data.',
+    storageStatus,
+    el('div', { class: 'settings-actions' }, requestStorageBtn, backupBtn),
+    backupText,
+    el('p', { class: 'settings-inline-note' }, 'Offline prices do not update. The browser or user can still clear site data; keep an exported backup somewhere safe.')
+  ));
+
+  const dataPage = addPage('data', 'trash', 'Data', 'Cleanup & reset', 'Manage data', 'A clean slate, when you need it', 'Choose carefully: clearing drawings affects the current instrument; resetting preferences does not remove chart history.');
+  dataPage.appendChild(card('trash', 'Instrument drawings', 'Remove the drawings saved for the current instrument.',
+    row('Clear drawings', 'This cannot be undone.', el('button', { class: 'btn danger', type: 'button', disabled: state.drawings.length ? null : 'disabled', onclick: () => { if (state.drawings.length) clearDrawings(); } }, icon('trash', 13), 'Clear drawings'))
+  ));
+  dataPage.appendChild(el('section', { class: 'settings-card settings-danger-card' },
+    el('div', { class: 'settings-card-head' }, el('span', { class: 'settings-card-icon', html: icon('restart', 15) }), el('div', {}, el('strong', {}, 'Reset preferences'), el('small', {}, 'Restore chart options to their defaults.'))),
+    row('Reset all settings', 'Your drawings and cached candles are kept.', el('button', { class: 'btn danger', type: 'button', onclick: () => {
+      if (!confirm('Reset all PureChart settings?')) return;
+      settings = { ...DEFAULT_SETTINGS };
+      Storage.saveSettings(settings);
+      closeModal();
+      syncAll();
+    } }, 'Reset settings'))
+  ));
+  dataPage.appendChild(el('p', { class: 'settings-inline-note' }, 'Keyboard shortcuts: + / − zoom · arrow keys pan · Delete removes the selected drawing · Ctrl+Z / Ctrl+Y undo and redo · F fullscreen · double-click empty chart space resets zoom.'));
+
+  layout.appendChild(nav);
+  layout.appendChild(panels);
+  box.appendChild(layout);
+  box.appendChild(el('div', { class: 'settings-footer' },
+    el('span', { class: 'settings-saved' }, 'Changes save automatically on this device'),
+    el('span', { class: 'spacer' }),
+    el('button', { class: 'btn primary', type: 'button', onclick: closeModal }, 'Done')
+  ));
+  showPage('appearance');
 }
 
 function updateSettings(partial) {
