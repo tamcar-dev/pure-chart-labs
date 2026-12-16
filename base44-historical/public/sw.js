@@ -1,4 +1,4 @@
-const CACHE = 'purechart-historical-shell-v2';
+const CACHE = 'purechart-historical-shell-v3';
 const SHELL = [
   '/',
   '/index.html',
@@ -31,7 +31,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request, { cache: 'no-store' })
         .then((response) => {
-          if (response.ok) caches.open(CACHE).then((cache) => cache.put('/index.html', response.clone()));
+          if (!response.ok) throw new Error(`Navigation request failed: ${response.status}`);
+          caches.open(CACHE).then((cache) => cache.put('/index.html', response.clone()));
           return response;
         })
         .catch(() => caches.match('/index.html'))
@@ -41,7 +42,8 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith(
     caches.match(request).then((cached) => cached || fetch(request).then((response) => {
-      if (response.ok) caches.open(CACHE).then((cache) => cache.put(request, response.clone()));
+      if (!response.ok) throw new Error(`Asset request failed: ${response.status}`);
+      caches.open(CACHE).then((cache) => cache.put(request, response.clone()));
       return response;
     }).catch(() => cached))
   );
