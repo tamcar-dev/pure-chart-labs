@@ -729,6 +729,7 @@ function sourceForTarget(targetLabel) {
   // Fetch hints never override the persistent cache. HistStore.layerFor()
   // selects the best populated lower layer and supports non-divisor intervals.
   if (ms < 60000) return { granularity: 60, native: true, sourceLabel: '1m', construction: 'CACHED/TICK FALLBACK' };
+  if (ms === 1800000) return { granularity: 1800, native: true, sourceLabel: '30m', construction: 'CACHED NATIVE 30m' };
   if (ms < 3600000) return { granularity: 60, native: true, sourceLabel: '1m', construction: 'CACHED LOCAL AGGREGATION' };
   if (ms < 86400000) return { granularity: 3600, native: false, sourceLabel: '1H', construction: 'CACHED LOCAL AGGREGATION' };
   return { granularity: 86400, native: false, sourceLabel: '1D', construction: 'CACHED LOCAL AGGREGATION' };
@@ -1858,10 +1859,9 @@ function ticksToCandles(ticks, granularitySec) {
 const HISTORY_PAGE_SIZE = 1000;
 const HISTORY_CANDLE_LIMIT = 10000;
 const HISTORY_PAGES = Math.ceil(HISTORY_CANDLE_LIMIT / HISTORY_PAGE_SIZE);
-// Version 3 repairs older records that were marked complete while their h1
-// layer was missing or too short, which made 1H appear blank/limited after a
-// timeframe switch. The refresh happens once; subsequent switches stay local.
-const HISTORY_CACHE_VERSION = 3;
+// Version 4 adds a dedicated 30m layer so 30m charts are not limited by the
+// shorter 1m cache. Existing records refresh once to populate that layer.
+const HISTORY_CACHE_VERSION = 4;
 async function fetchLayer(code, granularity, pages, socket) {
   let all = [];
   for (let page = 0; page < pages; page++) {
@@ -1920,7 +1920,7 @@ class DerivFeed {
     let cached = null;
     try { cached = await HistStore.loadFrom(symbolMeta.code); } catch { /* IDB unavailable */ }
     if (generation !== this.generation) return;
-    if (cached && ((cached.m1 && cached.m1.length) || (cached.h1 && cached.h1.length) || (cached.d1 && cached.d1.length))) {
+    if (cached && ((cached.m1 && cached.m1.length) || (cached.m30 && cached.m30.length) || (cached.h1 && cached.h1.length) || (cached.d1 && cached.d1.length))) {
       store.adopt(cached);
       store.rebuildRecentHourlyFromMinutes();
       this._applyStore();
@@ -1955,7 +1955,7 @@ class DerivFeed {
     }
   }
 
-  // Fetch all three candle layers + a page of ticks and merge into the store.
+  // Fetch all four candle layers + a page of ticks and merge into the store.
   async _fillStore(generation) {
     const code = this.symbolMeta.code;
     const sock = this.socket;
@@ -1963,17 +1963,19 @@ class DerivFeed {
     // tick subscription is enough; do not redownload candle pages on every
     // symbol/timeframe open. Stale or empty caches get one small refresh.
     const cacheAge = this.store.savedAt ? Date.now() - this.store.savedAt : Infinity;
-    const hasFullMinuteHistory = (this.store.m1 || []).length >= HISTORY_CANDLE_LIMIT;
+    const hasFullThirtyMinuteHistory = (this.store.m30 || []).length >= HISTORY_CANDLE_LIMIT;
     const cacheIsBackfilled = this.store.historyVersion >= HISTORY_CACHE_VERSION;
-    if (this.store.hasAny() && hasFullMinuteHistory && cacheIsBackfilled && cacheAge >= 0 && cacheAge < 30 * 60 * 1000) return;
-    const [m1, h1, d1, ticks] = await Promise.all([
+    if (this.store.hasAny() && hasFullThirtyMinuteHistory && cacheIsBackfilled && cacheAge >= 0 && cacheAge < 30 * 60 * 1000) return;
+    const [m1, m30, h1, d1, ticks] = await Promise.all([
       fetchLayer(code, 60, HISTORY_PAGES, sock),
-     fetchLayer(code, 3600, HISTORY_PAGES, sock),
+      fetchLayer(code, 1800, HISTORY_PAGES, sock),
+      fetchLayer(code, 3600, HISTORY_PAGES, sock),
      fetchLayer(code, 86400, HISTORY_PAGES, sock),
       (async () => { try { return await fetchTickHistory(code, 1000, sock); } catch { return []; } })(),
     ]);
     if (generation !== this.generation) return;
     this.store.mergeLayer('m1', m1);
+    this.store.mergeLayer('m30', m30);
     this.store.mergeLayer('h1', h1);
     this.store.mergeLayer('d1', d1);
     // Ticks last: they freshen every layer's forming tail + the tick ring.
@@ -2053,6 +2055,7 @@ class DerivFeed {
     // HistStore.layerFor uses milliseconds for cache comparisons, while the
     // Deriv ticks_history API requires granularity in seconds.
     const granularitySeconds = layer.name === 'm1' ? 60
+      : layer.name === 'm30' ? 1800
       : layer.name === 'h1' ? 3600
       : layer.name === 'd1' ? 86400
       : null;
@@ -2100,14 +2103,16 @@ class DerivFeed {
       const code = this.symbolMeta.code;
       const sock = this.socket;
       const safe = (promise) => promise.catch(() => []);
-      const [m1, h1, d1, ticks] = await Promise.all([
+      const [m1, m30, h1, d1, ticks] = await Promise.all([
         safe(fetchLayer(code, 60, HISTORY_PAGES, sock)),
+        safe(fetchLayer(code, 1800, HISTORY_PAGES, sock)),
         safe(fetchLayer(code, 3600, HISTORY_PAGES, sock)),
         safe(fetchLayer(code, 86400, HISTORY_PAGES, sock)),
         safe(fetchTickHistory(code, 1000, sock)),
       ]);
       if (generation !== this.generation) return;
       this.store.mergeLayer('m1', m1);
+      this.store.mergeLayer('m30', m30);
       this.store.mergeLayer('h1', h1);
       this.store.mergeLayer('d1', d1);
       for (const tick of ticks) this.store.applyTick({ ...tick, symbol: code });
@@ -2143,7 +2148,7 @@ class DerivFeed {
     if (!this.engine || !this.callbacks || !this.callbacks.onData) return;
     const agg = this.engine.aggregate(this.targetLabel);
     const layerLabel = layerName === 'ticks' ? 'ticks'
-      : layerName === 'm1' ? '1m' : layerName === 'h1' ? '1H' : layerName === 'd1' ? '1D' : null;
+      : layerName === 'm1' ? '1m' : layerName === 'm30' ? '30m' : layerName === 'h1' ? '1H' : layerName === 'd1' ? '1D' : null;
     this.callbacks.onData({
       candles: agg.candles,
       formingIndex: agg.formingIndex,
@@ -2176,7 +2181,7 @@ const derivFeed = new DerivFeed(derivSocket);
 /* =====================================================================
    lib/deriv/historyStore.js — MT5-style local history database.
 
-   One IndexedDB record per symbol holding three candle layers (1m, 1H, 1D)
+   One IndexedDB record per symbol holding four candle layers (1m, 30m, 1H, 1D)
    plus a recent tick ring. Every chart timeframe is derived locally by pure
    bucket math (aggregateByMs / ticksToCandles), so switching timeframes NEVER
    refetches, and a cached symbol keeps working fully offline.
@@ -2241,6 +2246,7 @@ class HistStore {
   constructor(code) {
     this.code = code;
     this.m1 = [];     // 1-minute layer {timestamp, open, high, low, close}
+    this.m30 = [];    // dedicated 30-minute layer
     this.h1 = [];     // 1-hour layer
     this.d1 = [];     // 1-day layer
     this.ticks = [];  // recent raw ticks {timestamp, price} — sub-minute TFs
@@ -2250,12 +2256,12 @@ class HistStore {
     this._saveTimer = null;
   }
 
-  hasAny() { return !!(this.m1.length || this.h1.length || this.d1.length); }
+  hasAny() { return !!(this.m1.length || this.m30.length || this.h1.length || this.d1.length); }
 
   adopt(rec) {
     if (!rec) return;
     const arr = (a) => (Array.isArray(a) ? a.filter(isValidCandle) : []);
-    this.m1 = arr(rec.m1); this.h1 = arr(rec.h1); this.d1 = arr(rec.d1);
+    this.m1 = arr(rec.m1); this.m30 = arr(rec.m30); this.h1 = arr(rec.h1); this.d1 = arr(rec.d1);
     this.ticks = arr(rec.ticks).slice(-HIST_TICK_CAP);
     this.lastTick = rec.lastTick || null;
     this.savedAt = Number.isFinite(rec.savedAt) ? rec.savedAt : null;
@@ -2263,7 +2269,7 @@ class HistStore {
   }
 
   serialize() {
-    return { m1: this.m1, h1: this.h1, d1: this.d1, ticks: this.ticks, lastTick: this.lastTick, savedAt: this.savedAt || Date.now(), historyVersion: this.historyVersion };
+    return { m1: this.m1, m30: this.m30, h1: this.h1, d1: this.d1, ticks: this.ticks, lastTick: this.lastTick, savedAt: this.savedAt || Date.now(), historyVersion: this.historyVersion };
   }
 
   static async loadFrom(code) {
@@ -2309,7 +2315,7 @@ class HistStore {
     this.lastTick = t;
     this.ticks.push({ timestamp: t.timestamp, price: t.price });
     if (this.ticks.length > HIST_TICK_CAP) this.ticks.splice(0, this.ticks.length - HIST_TICK_CAP);
-    for (const [name, ms] of [['m1', 60000], ['h1', 3600000], ['d1', 86400000]]) {
+    for (const [name, ms] of [['m1', 60000], ['m30', 1800000], ['h1', 3600000], ['d1', 86400000]]) {
       const anchor = Math.floor(t.timestamp / ms) * ms;
       const arr = this[name];
       const last = arr[arr.length - 1];
@@ -2364,7 +2370,7 @@ class HistStore {
   layerFor(tf) {
     const ms = tf.ms;
     if (ms < 60000) return { name: 'ticks', gran: Math.max(1, Math.round(ms / 1000)) };
-    const cands = [['m1', 60000], ['h1', 3600000], ['d1', 86400000]]
+    const cands = [['m1', 60000], ['m30', 1800000], ['h1', 3600000], ['d1', 86400000]]
       .filter(([, g]) => ms >= g)
       .filter(([name]) => this[name].length > 2);
     if (!cands.length) return { name: 'ticks', gran: Math.max(1, Math.round(ms / 1000)) };
