@@ -2046,7 +2046,9 @@ class DerivFeed {
   // not refetch the whole history or run on every timeframe switch.
   async loadOlder() {
     if (this.loadingOlder || !this.symbolMeta || !this.store || !this.store.hasAny()) return false;
-    const tf = getTimeframe(this.targetLabel || '1H');
+    const historyKey = this.targetLabel || '1H';
+    if (this.store.isHistoryExhausted(historyKey)) return false;
+    const tf = getTimeframe(historyKey);
     const layer = this.store.layerFor(tf);
     if (!layer || layer.name === 'ticks') return false;
     const source = this.store[layer.name] || [];
@@ -2070,7 +2072,11 @@ class DerivFeed {
         this.socket
       );
       const older = page.filter((c) => c && c.timestamp < oldest);
-      if (!older.length) return false;
+      if (!older.length) {
+        this.store.markHistoryExhausted(historyKey);
+        this.store.flushNow();
+        return false;
+      }
       // Backward pagination must retain the existing newest tail as well as
       // the newly fetched older page, or the layer cap drops this page.
       this.store.mergeLayer(layer.name, older, { preserveAll: true });
@@ -2253,6 +2259,7 @@ class HistStore {
     this.lastTick = null;
     this.savedAt = null;
     this.historyVersion = 0;
+    this.historyExhausted = {};
     this._saveTimer = null;
   }
 
@@ -2266,11 +2273,17 @@ class HistStore {
     this.lastTick = rec.lastTick || null;
     this.savedAt = Number.isFinite(rec.savedAt) ? rec.savedAt : null;
     this.historyVersion = Number.isFinite(rec.historyVersion) ? rec.historyVersion : 0;
+    this.historyExhausted = rec.historyExhausted && typeof rec.historyExhausted === 'object'
+      ? { ...rec.historyExhausted } : {};
   }
 
   serialize() {
-    return { m1: this.m1, m30: this.m30, h1: this.h1, d1: this.d1, ticks: this.ticks, lastTick: this.lastTick, savedAt: this.savedAt || Date.now(), historyVersion: this.historyVersion };
+    return { m1: this.m1, m30: this.m30, h1: this.h1, d1: this.d1, ticks: this.ticks, lastTick: this.lastTick, savedAt: this.savedAt || Date.now(), historyVersion: this.historyVersion, historyExhausted: this.historyExhausted };
   }
+
+  isHistoryExhausted(timeframe) { return this.historyExhausted[timeframe] === true; }
+
+  markHistoryExhausted(timeframe) { this.historyExhausted[timeframe] = true; }
 
   static async loadFrom(code) {
     try { return await HistDB.get(code); } catch { return null; } // IDB unavailable / private mode
