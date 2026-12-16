@@ -773,7 +773,7 @@ class CandleEngine {
     if (this.rawTicks.length > 2000) this.rawTicks.splice(0, this.rawTicks.length - 2000);
     this.lastTickAt = tick.timestamp;
 
-    const anchor = Math.floor(tick.timestamp / this.sourceMs) * this.sourceMs;
+    const anchor = getAnchor(tick.timestamp, getTimeframe(this.sourceLabel));
     const last = this.sourceCandles[this.sourceCandles.length - 1];
 
     if (last && last.timestamp === anchor) {
@@ -2068,7 +2068,9 @@ class DerivFeed {
       );
       const older = page.filter((c) => c && c.timestamp < oldest);
       if (!older.length) return false;
-      this.store.mergeLayer(layer.name, older);
+      // Backward pagination must retain the existing newest tail as well as
+      // the newly fetched older page, or the layer cap drops this page.
+      this.store.mergeLayer(layer.name, older, { preserveAll: true });
       if (layer.name === 'm1') this.store.rebuildRecentHourlyFromMinutes();
       this.store.flushNow();
       this._applyStore();
@@ -2284,8 +2286,9 @@ class HistStore {
   }
 
   // Merge fetched candles into a layer: sorted, deduped by timestamp, fetched
-  // values win, oldest trimmed to the cap.
-  mergeLayer(name, candles) {
+  // values win. Normal refreshes keep the newest cap; backward pagination may
+  // pass preserveAll so the older page is not immediately discarded.
+  mergeLayer(name, candles, options = {}) {
     if (!candles || !candles.length) return;
     const byTs = new Map();
     for (const c of this[name]) byTs.set(c.timestamp, c);
@@ -2294,7 +2297,9 @@ class HistStore {
       byTs.set(c.timestamp, { timestamp: c.timestamp, open: c.open, high: c.high, low: c.low, close: c.close });
     }
     const merged = [...byTs.values()].sort((a, b) => a.timestamp - b.timestamp);
-    this[name] = merged.length > HIST_LAYER_CAP ? merged.slice(-HIST_LAYER_CAP) : merged;
+    this[name] = options.preserveAll
+      ? merged
+      : (merged.length > HIST_LAYER_CAP ? merged.slice(-HIST_LAYER_CAP) : merged);
   }
 
   // Apply a live tick: refresh the tick ring and every layer's forming bucket,
@@ -2649,9 +2654,16 @@ class ChartCanvas {
   indexAtTimestamp(ts) {
     const c = this.p.candles;
     if (!c.length) return 0;
-    if (ts <= c[0].timestamp) return 0;
     const last = c.length - 1;
-    if (ts >= c[last].timestamp) return last;
+    if (last === 0) return 0;
+    if (ts < c[0].timestamp) {
+      const step = c[1].timestamp - c[0].timestamp || 1;
+      return (ts - c[0].timestamp) / step;
+    }
+    if (ts > c[last].timestamp) {
+      const step = c[last].timestamp - c[last - 1].timestamp || 1;
+      return last + (ts - c[last].timestamp) / step;
+    }
     let lo = 0, hi = last;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
@@ -3206,6 +3218,7 @@ class ChartCanvas {
   }
 
   onKeyDown(e) {
+    if (e.target && e.target.closest('input, textarea, select, [contenteditable]')) return;
     if (e.key === 'Escape') {
       this.cross = null;
       this.drawInProgress = null;
