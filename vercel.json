@@ -1,5 +1,5 @@
 {
-  "buildCommand": "npm run build",
-  "outputDirectory": "dist",
+  "buildCommand": "cd base44-historical && npm run build",
+  "outputDirectory": "base44-historical/dist",
   "framework": "vite"
 }
