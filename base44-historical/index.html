@@ -2,7 +2,7 @@
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b0f0d">
 <meta name="description" content="Pure Chart Labs — Deriv charts with offline candle history and drawing tools.">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -745,7 +745,7 @@ class CandleEngine {
 
   // Replace historical source candles (all treated as complete).
   setCandles(candles) {
-    this.sourceCandles = (candles || []).map((c) => ({
+    this.sourceCandles = (candles || []).filter(isValidCandle).map((c) => ({
       timestamp: c.timestamp, open: c.open, high: c.high, low: c.low, close: c.close, complete: true,
     }));
   }
@@ -755,7 +755,7 @@ class CandleEngine {
   mergeCandles(candles) {
     const byTs = new Map();
     for (const c of this.sourceCandles) byTs.set(c.timestamp, c);
-    for (const c of candles || []) {
+    for (const c of (candles || []).filter(isValidCandle)) {
       const ex = byTs.get(c.timestamp);
       if (!ex) byTs.set(c.timestamp, { ...c, complete: true });
       else if (ex.complete === false) {
@@ -1038,6 +1038,37 @@ const DrawingDB = {
   },
 };
 
+const DatasetDB = {
+  NAME: 'purechart-datasets', STORE: 'datasets', VERSION: 1, _p: null,
+  open() {
+    if (!this._p) this._p = new Promise((resolve, reject) => {
+      let req;
+      try { req = indexedDB.open(this.NAME, this.VERSION); } catch (e) { reject(e); return; }
+      req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains(this.STORE)) req.result.createObjectStore(this.STORE); };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error('Dataset IndexedDB open failed'));
+    });
+    return this._p;
+  },
+  async put(ds) {
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(this.STORE, 'readwrite');
+      tx.objectStore(this.STORE).put(ds, ds.id);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error || new Error('Dataset IndexedDB write failed'));
+    });
+  },
+  async get(id) {
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const req = db.transaction(this.STORE, 'readonly').objectStore(this.STORE).get(id);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error || new Error('Dataset IndexedDB read failed'));
+    });
+  },
+};
+
 const Storage = {
   settingsKey: 'pcl-settings',
   drawingsKey(key) { return 'pcl-drawings:' + key; },
@@ -1108,12 +1139,19 @@ const Storage = {
     };
   },
   saveDataset(ds) {
-    try { localStorage.setItem(this.datasetKey, JSON.stringify(ds)); return true; } catch { return false; }
+    let mirrored = false;
+    try { localStorage.setItem(this.datasetKey, JSON.stringify(ds)); mirrored = true; } catch { /* IndexedDB remains the durable path */ }
+    DatasetDB.put(ds).catch(() => {});
+    return mirrored;
   },
-  loadDataset() {
+  async loadDataset() {
     try {
       const raw = localStorage.getItem(this.datasetKey);
-      return raw ? JSON.parse(raw) : null;
+      if (raw) return JSON.parse(raw);
+    } catch { /* fall through to IndexedDB */ }
+    try {
+      const id = this.loadSettings().lastDatasetId;
+      return id ? await DatasetDB.get(id) : null;
     } catch { return null; }
   },
 };
@@ -1237,10 +1275,11 @@ function parseCsvText(text) {
     });
   }
   if (skipped) errors.push(`${skipped} row(s) skipped (unparseable timestamp or price).`);
-  out.sort((a, b) => a.timestamp - b.timestamp);
-  for (let i = out.length - 2; i >= 0; i--) {
-    if (out[i].timestamp === out[i + 1].timestamp) out.splice(i, 1);
-  }
+  const unique = new Map();
+  for (const candle of out) unique.set(candle.timestamp, candle);
+  const deduped = [...unique.values()].sort((a, b) => a.timestamp - b.timestamp);
+  out.length = 0;
+  out.push(...deduped);
   const srcTf = detectSourceTimeframe(out);
   const stats = out.length
     ? { count: out.length, first: out[0].timestamp, last: out[out.length - 1].timestamp, sourceTimeframe: srcTf ? srcTf.label : null }
@@ -1294,10 +1333,17 @@ function derivAppId() {
   } catch { return '1089'; }
 }
 
+const DERIV_WS_HOSTS = new Set(['api.derivws.com', 'ws.derivws.com']);
+function safeDerivWsUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'wss:' && DERIV_WS_HOSTS.has(url.hostname) ? url.toString() : null;
+  } catch { return null; }
+}
 function derivWsOverride() {
   try {
     const v = new URLSearchParams(location.search).get('ws');
-    return v ? v : null;
+    return v ? safeDerivWsUrl(v) : null;
   } catch { return null; }
 }
 
@@ -1317,7 +1363,7 @@ function derivEndpoints() {
 // that uses it degrades gracefully when it is blocked.
 function derivAuxEndpoints() {
   let override = null;
-  try { override = new URLSearchParams(location.search).get('ws3'); } catch { /* ignore */ }
+  try { override = safeDerivWsUrl(new URLSearchParams(location.search).get('ws3')); } catch { /* ignore */ }
   if (override) return [{ url: override, label: 'custom (?ws3= override)' }];
   return [{ url: `wss://ws.derivws.com/websockets/v3?app_id=${encodeURIComponent(derivAppId())}&l=EN&brand=deriv`, label: 'websockets-v3 aux (app ' + derivAppId() + ')' }];
 }
@@ -1758,6 +1804,13 @@ async function fetchAuxSymbols(timeoutMs) {
 // loaded in phases: one request paints the chart, deeper pages are fetched in
 // the background, and if candle requests are refused entirely we fall back to
 // building candles from raw tick history so the chart is never blank.
+function isValidCandle(c) {
+  if (!c || !Number.isFinite(c.timestamp) || c.timestamp <= 0) return false;
+  const prices = [c.open, c.high, c.low, c.close];
+  if (prices.some((v) => !Number.isFinite(v))) return false;
+  return c.high >= Math.max(c.open, c.close, c.low) && c.low <= Math.min(c.open, c.close, c.high);
+}
+
 async function fetchCandlesPage(code, granularity, end, count, socket) {
   const res = await (socket || derivSocket).request({
     ticks_history: code,
@@ -1772,7 +1825,7 @@ async function fetchCandlesPage(code, granularity, end, count, socket) {
   return (res.candles || []).map((c) => ({
     timestamp: c.epoch * 1000,
     open: +c.open, high: +c.high, low: +c.low, close: +c.close,
-  }));
+  })).filter(isValidCandle);
 }
 
 async function fetchTickHistory(code, count, socket) {
@@ -2199,7 +2252,7 @@ class HistStore {
 
   adopt(rec) {
     if (!rec) return;
-    const arr = (a) => (Array.isArray(a) ? a : []);
+    const arr = (a) => (Array.isArray(a) ? a.filter(isValidCandle) : []);
     this.m1 = arr(rec.m1); this.h1 = arr(rec.h1); this.d1 = arr(rec.d1);
     this.ticks = arr(rec.ticks).slice(-HIST_TICK_CAP);
     this.lastTick = rec.lastTick || null;
@@ -2237,7 +2290,7 @@ class HistStore {
     const byTs = new Map();
     for (const c of this[name]) byTs.set(c.timestamp, c);
     for (const c of candles) {
-      if (!c || c.timestamp == null) continue;
+      if (!isValidCandle(c)) continue;
       byTs.set(c.timestamp, { timestamp: c.timestamp, open: c.open, high: c.high, low: c.low, close: c.close });
     }
     const merged = [...byTs.values()].sort((a, b) => a.timestamp - b.timestamp);
@@ -4473,7 +4526,7 @@ function initLeftbar() {
   addBtn('cursor', 'Cursor / select — pan, select, drag drawings', () => setTool('cursor'), 'tool-cursor');
   for (const t of DRAW_TOOLS.slice(1)) {
     addBtn(
-      { trendline: 'slash', vertical: 'vertical', horizontal: 'minus', fibonacci: 'rows', long_position: 'long_position', short_position: 'short_position', rectangle: 'square' }[t.id],
+      { trendline: 'slash', vertical: 'vertical', horizontal: 'minus', fibonacci: 'rows', long_position: 'long_position', short_position: 'short_position', rectangle: 'square', text: 'pencil' }[t.id],
       t.label + ' — ' + t.hint,
       () => setTool(t.id),
       'tool-' + t.id
@@ -5743,6 +5796,9 @@ function boot() {
   renderAssetWindows();
 
   canvas = new ChartCanvas($('#stage'), $('#chart'), canvasCallbacks);
+  $('#chart').setAttribute('role', 'img');
+  $('#chart').setAttribute('aria-label', 'Interactive Pure Chart price chart');
+  document.querySelectorAll('button[title]:not([aria-label]), [role=button][title]:not([aria-label])').forEach((node) => node.setAttribute('aria-label', node.getAttribute('title')));
 
   $('#symbolBtn').addEventListener('click', openSymbolPicker);
   $('#btnImport').addEventListener('click', openImportModal);
@@ -5806,10 +5862,12 @@ function boot() {
   // Restore a saved CSV dataset on first load (for IMPORTED mode continuity).
   const lastId = settings.lastDatasetId;
   if (lastId) {
-    const ds = Storage.loadDataset();
-    if (ds && ds.id === lastId && ds.rawCandles && ds.rawCandles.length) {
-      state.dataset = ds; // keep available but don't override Deriv default mode
-    }
+    Storage.loadDataset().then((ds) => {
+      if (ds && ds.id === lastId && ds.rawCandles && ds.rawCandles.length) {
+        state.dataset = ds; // keep available but don't override Deriv default mode
+        syncAll();
+      }
+    }).catch(() => {});
   }
 
   // Migrate legacy annotations and restore the last instrument from its
