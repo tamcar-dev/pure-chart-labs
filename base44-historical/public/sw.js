@@ -1,7 +1,8 @@
-const CACHE = 'purechart-historical-shell-v3';
+const CACHE = 'purechart-historical-shell-v4';
 const SHELL = [
   '/',
   '/index.html',
+  '/drawing-gestures.js',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png',

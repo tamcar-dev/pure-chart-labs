@@ -515,7 +515,7 @@
     <div id="mainrow">
       <aside id="leftbar"></aside>
       <main id="stage">
-        <canvas id="chart" tabindex="0"></canvas>
+        <canvas id="chart" tabindex="0" aria-label="Interactive chart. Double-click a drawing to edit its properties; double-click empty chart space to reset zoom." title="Double-click a drawing to edit its properties. Double-click empty chart space to reset zoom."></canvas>
         <button id="windowRestore" title="Restore asset window">Restore window</button>
         <div id="zoomctl">
           <button data-z="in" title="Zoom in">+</button>
@@ -540,6 +540,7 @@
 
   <div id="modalRoot"></div>
 
+<script src="./drawing-gestures.js"></script>
 <script>
 "use strict";
 /* =====================================================================
@@ -2736,13 +2737,13 @@ class ChartCanvas {
   }
 
   // Hit-test visible drawings' anchor points for drag-to-edit in cursor mode.
-  hitTestPoint(mx, my) {
+  hitTestPoint(mx, my, includeLocked = false) {
     const drawings = this.p.drawings || [];
     if (!drawings.length) return null;
     const { hi, lo } = this.visiblePriceRange();
     const a = this.area();
     for (const d of drawings) {
-      if (d.hidden || d.locked) continue;
+      if (d.hidden || (d.locked && !includeLocked)) continue;
       const pts = d.points || [];
       for (let pi = 0; pi < pts.length; pi++) {
         const py = this.yOfPrice(pts[pi].price, hi, lo);
@@ -2771,12 +2772,12 @@ class ChartCanvas {
   }
 
   // Hit-test a drawing's body (not its anchor points) for move-in-cursor mode.
-  hitTestBody(mx, my) {
+  hitTestBody(mx, my, includeLocked = false) {
     const drawings = this.p.drawings || [];
     if (!drawings.length) return null;
     const { hi, lo } = this.visiblePriceRange();
     for (const d of drawings) {
-      if (d.hidden || d.locked || d.type === 'horizontal') continue;
+      if (d.hidden || (d.locked && !includeLocked) || d.type === 'horizontal') continue;
       const pts = d.points || [];
       if (d.type === 'vertical') {
         const pt = (d.points || [])[0];
@@ -2830,13 +2831,13 @@ class ChartCanvas {
   }
 
   // Hit-test a rectangle's edges (excluding corners) for side-drag resizing.
-  hitTestEdge(mx, my) {
+  hitTestEdge(mx, my, includeLocked = false) {
     const drawings = this.p.drawings || [];
     if (!drawings.length) return null;
     const { hi, lo } = this.visiblePriceRange();
     const near = 10;
     for (const d of drawings) {
-      if (d.hidden || d.locked || d.type !== 'rectangle') continue;
+      if (d.hidden || (d.locked && !includeLocked) || d.type !== 'rectangle') continue;
       const pts = d.points || [];
       if (pts.length < 2) continue;
       const x1 = this.xOfTimestamp(pts[0].timestamp);
@@ -2851,6 +2852,14 @@ class ChartCanvas {
       if (Math.abs(mx - right) <= near && my > top + near && my < bottom - near) return { drawingId: d.id, edge: 'right' };
     }
     return null;
+  }
+
+  hitTestDrawing(mx, my, includeLocked = true) {
+    return PureChartGestureHelpers.drawingIdAt(
+      this.hitTestPoint(mx, my, includeLocked),
+      this.hitTestEdge(mx, my, includeLocked),
+      this.hitTestBody(mx, my, includeLocked)
+    );
   }
 
   positionDefaults(tool, anchor) {
@@ -3040,17 +3049,15 @@ class ChartCanvas {
         this.dragEdge = null;
         return;
       }
-      // Double-tap in cursor mode resets the zoom to fit recent candles.
+      // Double-tap a drawing to edit it; double-tap empty chart space to reset zoom.
       const now = Date.now();
       const last = this.lastTap;
-      this.lastTap = { x: e.clientX, y: e.clientY, time: now };
-      if (
-        this.p.activeTool === 'cursor' &&
-        last && now - last.time < 300 &&
-        Math.hypot(e.clientX - last.x, e.clientY - last.y) < 24
-      ) {
+      const drawingId = this.p.activeTool === 'cursor' ? this.hitTestDrawing(ax, ay, true) : null;
+      this.lastTap = { x: e.clientX, y: e.clientY, time: now, drawingId };
+      if (this.p.activeTool === 'cursor' && PureChartGestureHelpers.isDoubleTap(last, e.clientX, e.clientY, now)) {
         this.lastTap = null;
-        this.resetZoom();
+        if (drawingId) this.cb.onOpenDrawingProperties?.(drawingId);
+        else this.resetZoom();
         return;
       }
       if (this.p.activeTool && this.p.activeTool !== 'cursor') {
@@ -4673,6 +4680,21 @@ function selectDrawing(id) {
   syncAll();
 }
 
+function openDrawingProperties(id) {
+  if (!state.drawings.some((drawing) => drawing.id === id)) return;
+  propertiesTab = 'style';
+  if (state.selectedId !== id || drawingDraft?.id !== id) {
+    selectDrawing(id);
+  } else {
+    state.activeTool = 'cursor';
+    state.mgrOpen = false;
+    renderDrawMgr();
+    renderLeftbar();
+    syncAll();
+  }
+  renderStylePopup(true);
+}
+
 /* ---------------- drawing properties ---------------- */
 const STYLE_COLORS = ['#4a9eff', '#26a69a', '#ef5350', '#f0b90b', '#ab47bc', '#ff7043', '#22c55e', '#e5e7eb'];
 const STYLE_WIDTHS = [1, 2, 3, 4, 6];
@@ -5756,6 +5778,7 @@ const canvasCallbacks = {
     if (id == null) cancelDrawingDraft();
     else selectDrawing(id);
   },
+  onOpenDrawingProperties: (id) => openDrawingProperties(id),
   onBeginEdit: () => {
     pushHistory();
   },
