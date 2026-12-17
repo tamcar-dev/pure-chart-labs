@@ -54,10 +54,12 @@
   /* ---------- app frame ---------- */
   #app { display: flex; flex-direction: column; height: 100vh; }
   #topbar {
-    display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 12px 0 12px;
+    display: flex; flex-direction: column; gap: 0; padding: 0;
     background: color-mix(in srgb, var(--panel) 76%, var(--bg));
     border-bottom: 1px solid var(--border); flex: none; user-select: none;
   }
+  #topbarMain { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 0 12px; }
+  #topbarActions { display: flex; align-items: center; gap: 2px; flex: none; }
   #brand { display: flex; align-items: center; gap: 8px; padding-right: 2px; }
   #brand .mark { color: var(--accent); }
   #brand .b1 { font-weight: 700; font-size: 14px; letter-spacing: -.02em; color: var(--text); }
@@ -78,7 +80,9 @@
   #symCode { font-size: 10px; color: var(--faint); letter-spacing: .06em; }
   #symbolBtn .chev { color: var(--faint); }
 
-  #tfbar { flex: 1 1 auto; min-width: 72px; display: flex; align-items: center; gap: 3px; padding: 0 2px; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-behavior: smooth; scroll-snap-type: x proximity; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .tfbar-row { display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 40px; padding: 0 12px 7px; }
+  .tfbar-label { flex: none; color: var(--faint); font-size: 9px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+  #tfbar { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 2px 1px 5px; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-behavior: smooth; scroll-snap-type: x proximity; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
   #tfbar::-webkit-scrollbar { height: 4px; }
   #tfbar::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
   #tfbar::-webkit-scrollbar-track { background: transparent; }
@@ -105,17 +109,26 @@
   .tfbtn:hover { background: var(--panel2); color: var(--text); }
   .tfbtn.active { background: var(--accent); color: var(--accent-contrast); font-weight: 700; box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent), 0 3px 10px color-mix(in srgb, var(--accent) 18%, transparent); }
   .tfbtn.custom { color: var(--accent); }
-  .tfdd { position: relative; display: inline-flex; flex: none; }
-  .tfddmenu {
-    display: none; position: absolute; top: 30px; left: 0; z-index: 40;
-    flex-direction: column; gap: 2px; min-width: 64px; padding: 4px;
-    background: var(--panel2); border: 1px solid var(--border); border-radius: 8px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+  .tf-more { position: relative; display: inline-flex; flex: none; }
+  .tfmore-trigger { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 9px; border: 1px solid var(--border); border-radius: 7px; color: var(--muted); background: color-mix(in srgb, var(--panel) 72%, transparent); font-size: 11px; font-weight: 650; white-space: nowrap; }
+  .tfmore-trigger:hover, .tfmore-trigger[aria-expanded="true"] { color: var(--text); border-color: var(--border-strong); background: var(--panel2); }
+  .tfmore-trigger.active { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+  .tfmore-current { color: var(--accent); font-family: ui-monospace, Menlo, Consolas, monospace; }
+  #tfMoreMenu {
+    display: none; position: absolute; top: calc(100% + 7px); right: 0; z-index: 45;
+    flex-direction: column; gap: 3px; width: min(278px, calc(100vw - 24px)); max-height: min(70vh, 420px); overflow-y: auto; padding: 8px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, .4);
   }
-  .tfddmenu.open { display: flex; }
-  .tfddmenu .tfbtn { width: 100%; }
+  #tfMoreMenu.open { display: flex; }
+  .tfmore-section { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
+  .tfmore-heading { padding: 7px 2px 3px; color: var(--faint); font-size: 9px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
+  #tfMoreMenu .tfbtn { width: 100%; min-width: 0; }
+  .tfmore-custom { display: flex; flex-wrap: wrap; gap: 3px; }
+  .tfmore-entry { display: flex; align-items: center; gap: 7px; padding-top: 7px; border-top: 1px solid var(--border); }
+  .tfmore-entry label { flex: none; color: var(--muted); font-size: 10px; }
   #tfCustom {
-    flex: none; width: 78px; height: 26px; margin-left: 4px; padding: 0 7px;
+    flex: 1; min-width: 0; width: 100%; height: 28px; padding: 0 7px;
     border-radius: 6px; border: 1px solid var(--border); background: var(--panel2);
     color: var(--muted); font-size: 11.5px; outline: none;
   }
@@ -165,22 +178,26 @@
   #app.asset-maximized #windowRestore { display: block; }
 
   @media (max-width: 900px) {
-    #topbar { gap: 6px; padding-inline: 8px; }
-    #tfbar { min-width: 64px; flex-basis: 120px; }
+    #topbarMain { gap: 7px; padding-inline: 9px; }
     #connText { display: none; }
     #connBadge { gap: 0; }
     #btnLatest span, #btnImport span, #btnReplay span { display: none; }
     #btnLatest, #btnImport, #btnReplay { width: 30px; padding: 0; justify-content: center; }
   }
   @media (max-width: 560px) {
-    #topbar { gap: 4px; padding-inline: 6px; }
+    #topbarMain { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 5px; padding: 4px 6px 0; }
+    #topbarMain .tb-spacer { display: none; }
     #brand { gap: 4px; }
     #brand .b1, #brand .b2 { font-size: 12px; }
     #symbolBtn { gap: 5px; padding: 4px 5px; }
     .symtxt { max-width: 92px; }
     #symCode { display: none; }
-    #tfbar { min-width: 52px; gap: 1px; }
+    #topbarActions { grid-column: 1 / -1; justify-content: space-between; min-width: 0; padding: 1px 0 3px; }
+    .tfbar-row { gap: 5px; padding: 0 6px 6px; }
+    #tfbar { gap: 2px; }
     .tfbtn { min-width: 29px; padding-inline: 5px; font-size: 11px; }
+    .tfbar-label { display: none; }
+    #tfMoreMenu { position: fixed; top: auto; right: 8px; bottom: 12px; width: min(300px, calc(100vw - 16px)); max-height: min(68vh, 440px); }
     #replayBar { left: 8px; right: 8px; bottom: 10px; transform: none; max-width: none; gap: 4px; padding: 5px; flex-wrap: wrap; justify-content: center; }
     #replayBar .rpohlc { flex: 1 1 150px; min-width: 0; text-align: center; }
   }
@@ -580,6 +597,7 @@
 
   <div id="app">
     <header id="topbar">
+      <div id="topbarMain">
       <div id="brand">
         <svg class="mark" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-8 4 5 3-7 6 10"/><path d="M3 21h18" opacity=".45"/></svg>
         <span class="b1">Pure</span><span class="b2">Chart</span>
@@ -589,8 +607,8 @@
         <span class="symtxt"><span id="symName">Loading…</span><span id="symCode" class="mono"></span></span>
         <svg class="ic chev" width="14" height="14" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
       </button>
-      <div id="tfbar" role="group" aria-label="Chart timeframe"></div>
       <div class="tb-spacer"></div>
+      <div id="topbarActions">
       <div id="connBadge"><i id="connDot"></i><span id="connText">CONNECTING…</span></div>
       <button id="btnLatest" class="tbtn" title="Go to latest candle"><svg class="ic" width="14" height="14" viewBox="0 0 24 24"><path d="M3 12h15"/><path d="m12 6 6 6-6 6"/><path d="M21 5v14"/></svg><span>Latest</span></button>
       <button id="btnImport" class="tbtn" title="Import candles from CSV"><svg class="ic" width="14" height="14" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg><span>Import</span></button>
@@ -598,6 +616,9 @@
       <button id="btnReplay" class="tbtn" title="Replay market data"><svg class="ic" width="14" height="14" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3" fill="currentColor" stroke="none"/></svg><span>Replay</span></button>
       <button id="btnTheme" class="tbtn icononly" title="Toggle theme"></button>
       <button id="btnSettings" class="tbtn icononly" title="Settings"><svg class="ic" width="15" height="15" viewBox="0 0 24 24"><path d="M21.67 3.81 20.19 2.33a2.4 2.4 0 0 0-3.4 0L3.7 15.4a2.4 2.4 0 0 0-.62 1.06L2.33 19.9a1 1 0 0 0 1.22 1.22l3.44-.75a2.4 2.4 0 0 0 1.06-.62L21.67 7.21a2.4 2.4 0 0 0 0-3.4Z"/></svg></button>
+      </div>
+      </div>
+      <div class="tfbar-row"><span class="tfbar-label">Timeframe</span><div id="tfbar" role="group" aria-label="Chart timeframe"></div></div>
     </header>
     <div id="assetWindows" aria-label="Opened asset windows"></div>
 
@@ -4438,54 +4459,59 @@ function initTopbar() {
     bar.scrollLeft += delta;
     event.preventDefault();
   }, { passive: false });
-  // Close the multi-day picker when clicking anywhere else.
-  document.addEventListener('click', () => {
-    const m = document.querySelector('.tfddmenu');
-    if (m && m.classList.contains('open')) m.classList.remove('open');
+  // Close the timeframe overflow when clicking outside it.
+  document.addEventListener('click', (event) => {
+    const wrap = document.querySelector('.tf-more');
+    const menu = $('#tfMoreMenu');
+    if (wrap && menu && !wrap.contains(event.target)) closeTfMoreMenu();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && $('#tfMoreMenu')?.classList.contains('open')) {
+      closeTfMoreMenu();
+      $('#tfMoreBtn')?.focus();
+    }
   });
 }
 
 function renderTfBar() {
   const bar = $('#tfbar');
   bar.innerHTML = '';
-  for (const tf of TOOLBAR_TIMEFRAMES) {
+  const quickLabels = ['1m', '5m', '15m', '1H', '4H', '1D'];
+  const quick = TOOLBAR_TIMEFRAMES.filter((tf) => quickLabels.includes(tf.label));
+  const overflow = TOOLBAR_TIMEFRAMES.filter((tf) => !quickLabels.includes(tf.label));
+  for (const tf of quick) {
     bar.appendChild(el('button', {
-      class: 'tfbtn', 'data-tf': tf.label, title: tf.label + ' timeframe',
+      class: 'tfbtn', 'data-tf': tf.label, title: tf.label + ' timeframe', 'aria-label': tf.label + ' timeframe',
       onclick: () => setTimeframe(tf.label),
     }, tf.label));
   }
-  // Compact picker for multi-day timeframes — keeps the strip readable while
-  // they stay first-class timeframes for aggregation.
-  const wrap = el('span', { class: 'tfdd' });
-  const mbtn = el('button', {
-    class: 'tfbtn', 'data-tf': 'multiday', title: 'Multi-day timeframes (1.75D…14D)',
-  }, '1D+');
-  const menu = el('span', { class: 'tfddmenu' });
-  for (const label of MULTI_DAY_TIMEFRAMES) {
-    menu.appendChild(el('button', {
-      class: 'tfbtn', 'data-tf': label, title: label + ' timeframe',
-      onclick: () => { menu.classList.remove('open'); setTimeframe(label); },
-    }, label));
-  }
-  mbtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    menu.classList.toggle('open');
-  });
-  wrap.appendChild(mbtn);
-  wrap.appendChild(menu);
-  bar.appendChild(wrap);
-  // User-added (typable) timeframes as chips after the presets.
-  for (const tf of CUSTOM_TFS) {
-    if (TIMEFRAMES.some((t) => t.label === tf.label)) continue;
-    bar.appendChild(el('button', {
-      class: 'tfbtn custom', 'data-tf': tf.label, title: tf.label + ' custom timeframe',
-      onclick: () => setTimeframe(tf.label),
+  const wrap = el('div', { class: 'tf-more' });
+  const trigger = el('button', {
+    id: 'tfMoreBtn', class: 'tfmore-trigger', type: 'button',
+    'aria-expanded': 'false', 'aria-controls': 'tfMoreMenu', 'aria-label': 'More timeframe options',
+  }, el('span', {}, 'More'), el('span', { id: 'tfMoreActive', class: 'tfmore-current', 'aria-hidden': 'true' }), '⌄');
+  const menu = el('div', { id: 'tfMoreMenu', role: 'group', 'aria-label': 'Additional timeframes' });
+  const addSection = (title, items, className = '') => {
+    if (!items.length) return;
+    menu.appendChild(el('div', { class: 'tfmore-heading' }, title));
+    const section = el('div', { class: 'tfmore-section ' + className });
+    for (const tf of items) section.appendChild(el('button', {
+      class: 'tfbtn' + (CUSTOM_TFS.some((item) => item.label === tf.label) ? ' custom' : ''),
+      'data-tf': tf.label, title: tf.label + ' timeframe', 'aria-label': tf.label + ' timeframe',
+      onclick: () => { closeTfMoreMenu(); setTimeframe(tf.label); $('#tfMoreBtn')?.focus(); },
     }, tf.label));
-  }
-  // MT5-style typable timeframe: type "45m", "3h", "2d", "1w", "30s"… Enter.
-  bar.appendChild(el('input', {
+    menu.appendChild(section);
+  };
+  addSection('Intervals', overflow);
+  addSection('Multi-day', MULTI_DAY_TIMEFRAMES.map((label) => getTimeframe(label)));
+  const custom = CUSTOM_TFS.filter((tf) => !TIMEFRAMES.some((preset) => preset.label === tf.label));
+  addSection('Your timeframes', custom, 'tfmore-custom');
+  const entry = el('div', { class: 'tfmore-entry' });
+  entry.appendChild(el('label', { for: 'tfCustom' }, 'Add custom'));
+  entry.appendChild(el('input', {
     id: 'tfCustom', type: 'text', spellcheck: false, autocomplete: 'off',
-    placeholder: 'custom…', title: 'Type a timeframe and press Enter — e.g. 30s, 45m, 3h, 2d, 1w (or 1mo for a month)',
+    'aria-label': 'Add a custom timeframe',
+    placeholder: 'e.g. 45m, 3h, 2d', title: 'Type a timeframe and press Enter — e.g. 30s, 45m, 3h, 2d, 1w (or 1mo for a month)',
     onkeydown: (e) => {
       if (e.key !== 'Enter') return;
       const parsed = parseTfInput(e.target.value);
@@ -4494,9 +4520,28 @@ function renderTfBar() {
         setTimeout(() => { const b = $('#tfCustom'); if (b) b.classList.remove('bad'); }, 700);
         return;
       }
+      closeTfMoreMenu();
       applyCustomTf(parsed);
+      $('#tfMoreBtn')?.focus();
     },
   }));
+  menu.appendChild(entry);
+  trigger.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const opening = !menu.classList.contains('open');
+    menu.classList.toggle('open', opening);
+    trigger.setAttribute('aria-expanded', String(opening));
+  });
+  wrap.appendChild(trigger);
+  wrap.appendChild(menu);
+  bar.appendChild(wrap);
+}
+
+function closeTfMoreMenu() {
+  const menu = $('#tfMoreMenu');
+  const trigger = $('#tfMoreBtn');
+  if (menu) menu.classList.remove('open');
+  if (trigger) trigger.setAttribute('aria-expanded', 'false');
 }
 
 function applyCustomTf(parsed) {
@@ -4538,18 +4583,27 @@ function renderTopbar(cd) {
   badge.textContent = state.mode;
   $('#symName').textContent = cd.symbol || 'Select an instrument';
   $('#symCode').textContent = cd.code || '';
-  for (const b of $('#tfbar').children) {
-    b.classList.toggle('active', b.getAttribute('data-tf') === settings.timeframe);
+  const tfbar = $('#tfbar');
+  const quickActive = Array.from(tfbar.querySelectorAll('.tfbtn[data-tf]')).find((button) =>
+    button.getAttribute('data-tf') === settings.timeframe && !button.closest('#tfMoreMenu')
+  );
+  for (const b of tfbar.querySelectorAll('.tfbtn[data-tf]')) {
+    const active = b.getAttribute('data-tf') === settings.timeframe;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-pressed', String(active));
   }
-  const mbtn = document.querySelector('[data-tf="multiday"]');
-  if (mbtn) mbtn.classList.toggle('active', MULTI_DAY_TIMEFRAMES.includes(settings.timeframe));
+  const moreActive = !quickActive;
+  const moreButton = $('#tfMoreBtn');
+  if (moreButton) {
+    moreButton.classList.toggle('active', moreActive);
+    moreButton.setAttribute('aria-label', moreActive
+      ? 'More timeframe options; current timeframe ' + settings.timeframe
+      : 'More timeframe options');
+  }
+  const moreLabel = $('#tfMoreActive');
+  if (moreLabel) moreLabel.textContent = moreActive ? settings.timeframe : '';
   if (lastAutoScrolledTimeframe !== settings.timeframe) {
-    const tfbar = $('#tfbar');
-    const active = MULTI_DAY_TIMEFRAMES.includes(settings.timeframe)
-      ? tfbar.querySelector('[data-tf="multiday"]')
-      : Array.from(tfbar.querySelectorAll('.tfbtn')).find((button) =>
-        button.getAttribute('data-tf') === settings.timeframe && !button.closest('.tfddmenu')
-      );
+    const active = quickActive;
     if (active) {
       const itemRect = active.getBoundingClientRect();
       const railRect = tfbar.getBoundingClientRect();
