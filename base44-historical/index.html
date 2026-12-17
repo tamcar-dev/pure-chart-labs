@@ -107,7 +107,7 @@
   .tfbtn.custom { color: var(--accent); }
   .tfdd { position: relative; display: inline-flex; flex: none; }
   .tfddmenu {
-    display: none; position: absolute; top: 30px; left: 0; z-index: 40;
+    display: none; position: fixed; top: 0; left: 0; z-index: 140;
     flex-direction: column; gap: 2px; min-width: 64px; padding: 4px;
     background: var(--panel2); border: 1px solid var(--border); border-radius: 8px;
     box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
@@ -4365,7 +4365,8 @@ function renderTfBar() {
   }
   mbtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    menu.classList.toggle('open');
+    const open = menu.classList.toggle('open');
+    if (open) positionTfMenu(menu, mbtn);
   });
   wrap.appendChild(mbtn);
   wrap.appendChild(menu);
@@ -4393,6 +4394,16 @@ function renderTfBar() {
       applyCustomTf(parsed);
     },
   }));
+}
+
+function positionTfMenu(menu, anchor) {
+  const rect = anchor.getBoundingClientRect();
+  const width = menu.offsetWidth || 72;
+  const height = menu.offsetHeight || 0;
+  const maxLeft = Math.max(4, window.innerWidth - width - 4);
+  const maxTop = Math.max(4, window.innerHeight - height - 4);
+  menu.style.left = `${Math.min(Math.max(4, rect.left), maxLeft)}px`;
+  menu.style.top = `${Math.min(rect.bottom + 4, maxTop)}px`;
 }
 
 function applyCustomTf(parsed) {
