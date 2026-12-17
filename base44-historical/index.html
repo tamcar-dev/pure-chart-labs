@@ -462,6 +462,12 @@
   .palette-candle::before { position: absolute; top: -4px; bottom: -4px; left: 3px; z-index: 0; width: 2px; background: var(--candle-color); content: ''; }
   .palette-candle::after { position: absolute; inset: 4px 0; z-index: 1; border-radius: 1px; background: var(--candle-color); content: ''; }
   .settings-palette span:last-child { font-size: 11px; font-weight: 650; }
+  .settings-color-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; padding: 0 17px 17px; }
+  .settings-color-control { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; min-height: 42px; padding: 6px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); cursor: pointer; }
+  .settings-color-copy { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .settings-color-copy strong { color: var(--text); font-size: 10.5px; font-weight: 650; }
+  .settings-color-copy small { overflow: hidden; color: var(--faint); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+  .settings-color-control input[type="color"] { flex: none; width: 34px; height: 28px; padding: 2px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--panel); cursor: pointer; }
   .settings-switch { position: relative; flex: none; display: inline-flex; align-items: center; cursor: pointer; }
   .settings-switch input { position: absolute; width: 1px; height: 1px; opacity: 0; }
   .settings-switch input:focus-visible + .settings-toggle-track { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -496,6 +502,7 @@
     .settings-row { gap: 10px; padding-inline: 13px; }
     .settings-card-head { padding-inline: 13px; }
     .settings-palette-grid, .settings-actions { padding-inline: 13px; }
+    .settings-color-grid { grid-template-columns: 1fr; padding-inline: 13px; }
     .settings-storage-status, .settings-inline-note { margin-inline: 13px; }
     .settings-actions { padding-bottom: 13px; }
     .settings-footer { padding-inline: 16px; }
@@ -1032,25 +1039,61 @@ function pipDecimals(pip) {
 const THEMES = {
   dark: {
     bg: '#0b0f0d', scaleBg: '#111713', grid: '#202821', text: '#d9e0d7', muted: '#849184',
-    bull: '#26a69a', bear: '#ef5350', crosshair: '#758090', border: '#29342b',
+    bull: '#26a69a', bear: '#ef5350', barUp: '#26a69a', barDown: '#ef5350', lastPrice: '#26a69a', crosshair: '#758090', border: '#29342b',
   },
   light: {
     bg: '#ffffff', scaleBg: '#f6f7f8', grid: '#e8ebef', text: '#1f2937', muted: '#6b7280',
-    bull: '#089981', bear: '#f23645', crosshair: '#9598a1', border: '#e3e6ea',
+    bull: '#089981', bear: '#f23645', barUp: '#089981', barDown: '#f23645', lastPrice: '#089981', crosshair: '#9598a1', border: '#e3e6ea',
   },
 };
 
 const CANDLE_PRESETS = {
   theme: {},
-  color_white: { bg: '#ffffff', scaleBg: '#f6f7f8', grid: '#e8ebef', text: '#1f2937', muted: '#6b7280', bull: '#089981', bear: '#f23645', crosshair: '#9598a1', border: '#e3e6ea' },
-  green_black: { bg: '#050806', scaleBg: '#0b120d', grid: '#18251b', text: '#d9e0d7', muted: '#849184', bull: '#22c55e', bear: '#22c55e', crosshair: '#7f9b87', border: '#243629' },
-  black_white: { bg: '#ffffff', scaleBg: '#fafafa', grid: '#e5e7eb', text: '#111827', muted: '#4b5563', bull: '#111111', bear: '#111111', crosshair: '#4b5563', border: '#d1d5db' },
+  yellow_black: {
+    bg: '#050505', scaleBg: '#0b0b0b', grid: '#242424', text: '#f2f2ed', muted: '#a8a8a0',
+    bull: '#ffe34d', bear: '#111111', barUp: '#ffe34d', barDown: '#e4e4dc', lastPrice: '#ffe34d',
+    crosshair: '#b8b8ad', border: '#3b3b35',
+  },
+  green_black: {
+    bg: '#050806', scaleBg: '#0b120d', grid: '#18251b', text: '#d9e0d7', muted: '#849184',
+    bull: '#22c55e', bear: '#0b120d', barUp: '#22c55e', barDown: '#93a49a', lastPrice: '#22c55e',
+    crosshair: '#7f9b87', border: '#243629',
+  },
+  black_white: {
+    bg: '#ffffff', scaleBg: '#fafafa', grid: '#e5e7eb', text: '#111827', muted: '#4b5563',
+    bull: '#171717', bear: '#ffffff', barUp: '#171717', barDown: '#171717', lastPrice: '#171717',
+    crosshair: '#4b5563', border: '#d1d5db',
+  },
+  color_white: {
+    bg: '#ffffff', scaleBg: '#f6f7f8', grid: '#e8ebef', text: '#1f2937', muted: '#6b7280',
+    bull: '#089981', bear: '#f23645', barUp: '#067a68', barDown: '#c92e3b', lastPrice: '#089981',
+    crosshair: '#9598a1', border: '#e3e6ea',
+  },
+  custom: {},
 };
+const CHART_COLOR_KEYS = ['bg', 'scaleBg', 'grid', 'text', 'muted', 'bull', 'bear', 'barUp', 'barDown', 'lastPrice', 'crosshair', 'border'];
 
 function buildTheme(settings) {
   const base = THEMES[settings && settings.theme] || THEMES.dark;
   const preset = CANDLE_PRESETS[settings && settings.colorPreset] || {};
-  return { ...base, ...preset };
+  const saved = settings && settings.colors && typeof settings.colors === 'object' ? settings.colors : {};
+  const overrides = {};
+  for (const key of CHART_COLOR_KEYS) {
+    if (typeof saved[key] === 'string' && /^#[0-9a-f]{6}$/i.test(saved[key])) overrides[key] = saved[key];
+  }
+  const theme = { ...base, ...preset, ...overrides };
+  theme.barUp = theme.barUp || theme.bull;
+  theme.barDown = theme.barDown || theme.bear;
+  return theme;
+}
+
+function contrastTextColor(hex) {
+  const match = /^#([0-9a-f]{6})$/i.exec(hex || '');
+  if (!match) return '#ffffff';
+  const channels = [0, 2, 4].map((offset) => parseInt(match[1].slice(offset, offset + 2), 16) / 255);
+  const linear = channels.map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+  const luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  return luminance > 0.179 ? '#111827' : '#ffffff';
 }
 
 /* ---------------- lib/chart/drawings.js ---------------- */
@@ -3597,10 +3640,11 @@ class ChartCanvas {
       const x = this.xOfIndex(i);
       if (x < -barWidth || x > a.w + barWidth) continue;
       const bull = k.close >= k.open;
-      const color = bull ? th.bull : th.bear;
+      const bodyColor = bull ? th.bull : th.bear;
+      const edgeColor = bull ? th.barUp : th.barDown;
       const forming = i === formingIndex;
-      ctx.strokeStyle = color;
-      ctx.fillStyle = color;
+      ctx.strokeStyle = edgeColor;
+      ctx.fillStyle = edgeColor;
       const yH = this.yOfPrice(k.high, hi, lo);
       const yL = this.yOfPrice(k.low, hi, lo);
       const yO = this.yOfPrice(k.open, hi, lo);
@@ -3625,16 +3669,26 @@ class ChartCanvas {
       const bh = bottom - top;
       if (forming) {
         ctx.save();
+        ctx.fillStyle = bodyColor;
         ctx.globalAlpha = 0.45;
         ctx.fillRect(bx, top, bw, bh);
         ctx.globalAlpha = 1;
+        ctx.strokeStyle = edgeColor;
+        ctx.lineWidth = 1 / dpr;
         ctx.setLineDash([2, 2]);
         ctx.strokeRect(bx + 0.5 / dpr, top + 0.5 / dpr,
           Math.max(1 / dpr, bw - 1 / dpr), Math.max(1 / dpr, bh - 1 / dpr));
         ctx.setLineDash([]);
         ctx.restore();
       } else {
+        ctx.fillStyle = bodyColor;
         ctx.fillRect(bx, top, bw, bh);
+        if (bw > 2 / dpr && bh > 1 / dpr) {
+          ctx.strokeStyle = edgeColor;
+          ctx.lineWidth = 1 / dpr;
+          ctx.strokeRect(bx + 0.5 / dpr, top + 0.5 / dpr,
+            Math.max(1 / dpr, bw - 1 / dpr), Math.max(1 / dpr, bh - 1 / dpr));
+        }
       }
     }
   }
@@ -3646,7 +3700,7 @@ class ChartCanvas {
     const y = this.yOfPrice(last.close, hi, lo);
     if (y < 0 || y > a.timeY) return;
     const bull = last.close >= last.open;
-    const color = bull ? th.bull : th.bear;
+    const color = th.lastPrice || (bull ? th.bull : th.bear);
     ctx.strokeStyle = color;
     ctx.setLineDash([3, 3]);
     ctx.lineWidth = 1;
@@ -3657,7 +3711,7 @@ class ChartCanvas {
     ctx.setLineDash([]);
     ctx.fillStyle = color;
     ctx.fillRect(a.w, y - 9, a.priceWidth, 18);
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = contrastTextColor(color);
     ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
@@ -3923,7 +3977,7 @@ class ChartCanvas {
     const price = this.priceAtY(y, hi, lo);
     ctx.fillStyle = th.crosshair;
     ctx.fillRect(a.w, y - 9, a.priceWidth, 18);
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = contrastTextColor(th.crosshair);
     ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
@@ -3940,7 +3994,7 @@ class ChartCanvas {
       const tw = ctx.measureText(label).width + 14;
       ctx.fillStyle = th.crosshair;
       ctx.fillRect(Math.max(0, Math.min(a.w - tw, x - tw / 2)), a.timeY, tw, a.timeHeight);
-      ctx.fillStyle = '#fff';
+      ctx.fillStyle = contrastTextColor(th.crosshair);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(label, x, a.timeY + a.timeHeight / 2);
@@ -5627,13 +5681,19 @@ function openSettingsModal() {
     }
   }
 
-  const appearance = addPage('appearance', 'sun', 'Appearance', 'Theme & candle colors', 'Look and feel', 'A chart that feels like yours', 'Choose a comfortable theme and a candle palette that is easy to read at a glance.');
+  const appearance = addPage('appearance', 'sun', 'Appearance', 'Theme & chart colors', 'Look and feel', 'A chart that feels like yours', 'Start with a familiar scheme, then tune the chart colors individually.');
   const themeButtons = [];
+  const paletteButtons = [];
+  const colorInputs = [];
+  let themePalettePreview = null;
+  let customPalettePreview = null;
+  let refreshAppearance = () => {};
   const themeControl = el('div', { class: 'settings-segment', role: 'group', 'aria-label': 'Chart theme' });
   for (const [value, label] of [['dark', 'Dark'], ['light', 'Light']]) {
     const button = el('button', { type: 'button', 'aria-pressed': settings.theme === value ? 'true' : 'false', onclick: () => {
       updateSettings({ theme: value, colorPreset: 'theme', colors: {} });
       for (const b of themeButtons) b.setAttribute('aria-pressed', b === button ? 'true' : 'false');
+      refreshAppearance();
     } }, label);
     themeButtons.push(button);
     themeControl.appendChild(button);
@@ -5641,30 +5701,98 @@ function openSettingsModal() {
   appearance.appendChild(card('sun', 'Interface theme', 'Set the chart workspace to light or dark.', row('Theme', 'Applies across the chart and controls.', themeControl)));
 
   const colorPresets = [
-    { value: 'theme', label: 'Theme default', up: '#26a69a', down: '#ef5350' },
-    { value: 'color_white', label: 'Color on white', up: '#16a67a', down: '#e55d64' },
-    { value: 'green_black', label: 'Green on black', up: '#a8e84e', down: '#a8e84e' },
-    { value: 'black_white', label: 'Monochrome', up: '#f1f4f7', down: '#aeb8c2' },
+    { value: 'theme', label: 'Theme default', up: themeObj().bull, down: themeObj().bear },
+    { value: 'yellow_black', label: 'Yellow on Black', up: '#ffe34d', down: '#111111' },
+    { value: 'green_black', label: 'Green on Black', up: '#22c55e', down: '#0b120d' },
+    { value: 'black_white', label: 'Black on White', up: '#171717', down: '#ffffff' },
+    { value: 'color_white', label: 'Color on White', up: '#089981', down: '#f23645' },
+    { value: 'custom', label: 'Custom colors', up: themeObj().bull, down: themeObj().bear },
   ];
-  const paletteButtons = [];
-  const paletteGrid = el('div', { class: 'settings-palette-grid', role: 'group', 'aria-label': 'Candle color palette' });
+  const paletteGrid = el('div', { class: 'settings-palette-grid', role: 'group', 'aria-label': 'Chart color scheme' });
   for (const preset of colorPresets) {
+    const upCandle = el('i', { class: 'palette-candle', style: '--candle-color:' + preset.up });
+    const downCandle = el('i', { class: 'palette-candle', style: '--candle-color:' + preset.down });
+    const preview = el('span', { class: 'palette-pair', 'aria-hidden': 'true' }, upCandle, downCandle);
+    if (preset.value === 'theme') themePalettePreview = { up: upCandle, down: downCandle };
+    if (preset.value === 'custom') customPalettePreview = { up: upCandle, down: downCandle };
     const button = el('button', {
-      class: 'settings-palette', type: 'button', 'aria-pressed': (settings.colorPreset || 'theme') === preset.value ? 'true' : 'false',
+      class: 'settings-palette', type: 'button', 'data-preset': preset.value,
+      'aria-pressed': (settings.colorPreset || 'theme') === preset.value ? 'true' : 'false',
       title: preset.label, onclick: () => {
-        updateSettings({ colorPreset: preset.value });
-        for (const b of paletteButtons) b.setAttribute('aria-pressed', b === button ? 'true' : 'false');
+        if (preset.value === 'custom') {
+          const resolved = themeObj();
+          const colors = Object.fromEntries(CHART_COLOR_KEYS.map((key) => [key, resolved[key]]));
+          updateSettings({ colorPreset: 'custom', colors });
+        } else {
+          updateSettings({ colorPreset: preset.value, colors: {} });
+        }
+        refreshAppearance();
       },
-    },
-    el('span', { class: 'palette-pair', 'aria-hidden': 'true' },
-      el('i', { class: 'palette-candle', style: '--candle-color:' + preset.up }),
-      el('i', { class: 'palette-candle', style: '--candle-color:' + preset.down })
-    ),
-    el('span', {}, preset.label));
+    }, preview, el('span', {}, preset.label));
     paletteButtons.push(button);
     paletteGrid.appendChild(button);
   }
-  appearance.appendChild(card('grid', 'Candle palette', 'A quick visual preview of each color scheme.', paletteGrid));
+  appearance.appendChild(card('grid', 'Color scheme', 'MT5-style starting palettes. Choosing a scheme clears individual color edits.', paletteGrid));
+
+  const colorControls = [
+    ['bg', 'Background', 'Main chart plot'],
+    ['scaleBg', 'Scale panels', 'Price and time axes'],
+    ['text', 'Foreground', 'Axis and chart text'],
+    ['muted', 'Secondary labels', 'Subdued chart labels'],
+    ['grid', 'Grid', 'Grid and period dividers'],
+    ['bull', 'Bull candle body', 'Body fill when close ≥ open'],
+    ['bear', 'Bear candle body', 'Body fill when close < open'],
+    ['barUp', 'Bar up', 'Bullish wick and body edge'],
+    ['barDown', 'Bar down', 'Bearish wick and body edge'],
+    ['lastPrice', 'Last price line', 'Current candle close marker'],
+    ['crosshair', 'Crosshair', 'Cursor guides and labels'],
+    ['border', 'Borders', 'Axis and panel dividers'],
+  ];
+  const colorGrid = el('div', { class: 'settings-color-grid', role: 'group', 'aria-label': 'Individual chart colors' });
+  for (const [key, label, description] of colorControls) {
+    const input = el('input', {
+      type: 'color', value: themeObj()[key] || '#000000', 'aria-label': label,
+      title: label + ' color', onchange: (event) => {
+        const current = themeObj();
+        const colors = Object.fromEntries(CHART_COLOR_KEYS.map((colorKey) => [
+          colorKey,
+          settings.colorPreset === 'custom' && settings.colors && settings.colors[colorKey]
+            ? settings.colors[colorKey]
+            : current[colorKey],
+        ]));
+        colors[key] = event.target.value;
+        updateSettings({ colorPreset: 'custom', colors });
+        refreshAppearance();
+      },
+    });
+    colorInputs.push({ key, input });
+    colorGrid.appendChild(el('label', { class: 'settings-color-control' },
+      el('span', { class: 'settings-color-copy' }, el('strong', {}, label), el('small', {}, description)),
+      input
+    ));
+  }
+  appearance.appendChild(card('grid', 'Fine-tune colors', 'Changes apply immediately and save on this device.', colorGrid,
+    el('p', { class: 'settings-inline-note' }, 'Body fill and bar up/down wick-and-edge colors are separate, as in MT5. Last price is configurable; controls for layers not currently rendered (such as volume, Bid/Ask, and stop levels) are not shown.')
+  ));
+
+  refreshAppearance = () => {
+    const resolved = themeObj();
+    for (const { key, input } of colorInputs) input.value = resolved[key] || '#000000';
+    const customActive = settings.colorPreset === 'custom' || Object.keys(settings.colors || {}).length > 0;
+    const activePreset = customActive ? 'custom' : (settings.colorPreset || 'theme');
+    for (const button of paletteButtons) button.setAttribute('aria-pressed', button.dataset.preset === activePreset ? 'true' : 'false');
+    for (const button of themeButtons) button.setAttribute('aria-pressed', button.textContent.toLowerCase() === settings.theme ? 'true' : 'false');
+    if (themePalettePreview) {
+      const base = THEMES[settings.theme] || THEMES.dark;
+      themePalettePreview.up.style.setProperty('--candle-color', base.bull);
+      themePalettePreview.down.style.setProperty('--candle-color', base.bear);
+    }
+    if (customPalettePreview) {
+      customPalettePreview.up.style.setProperty('--candle-color', resolved.bull);
+      customPalettePreview.down.style.setProperty('--candle-color', resolved.bear);
+    }
+  };
+  refreshAppearance();
 
   const chartPage = addPage('chart', 'list', 'Chart', 'Display & precision', 'Chart behavior', 'Keep the signal clear', 'Adjust the details around your candles without changing your saved drawings.');
   const decimals = el('select', { class: 'settings-select', 'aria-label': 'Price decimals', onchange: (e) => updateSettings({ decimals: e.target.value === 'auto' ? null : +e.target.value }) },
