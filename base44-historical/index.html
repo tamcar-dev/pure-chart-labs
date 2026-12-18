@@ -115,7 +115,7 @@
   .tfmore-trigger.active { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
   .tfmore-current { color: var(--accent); font-family: ui-monospace, Menlo, Consolas, monospace; }
   #tfMoreMenu {
-    display: none; position: absolute; top: calc(100% + 7px); right: 0; z-index: 45;
+    display: none; position: fixed; top: 0; left: 0; right: auto; z-index: 140;
     flex-direction: column; gap: 3px; width: min(278px, calc(100vw - 24px)); max-height: min(70vh, 420px); overflow-y: auto; padding: 8px;
     background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
     box-shadow: 0 12px 30px rgba(0, 0, 0, .4);
@@ -197,7 +197,7 @@
     #tfbar { gap: 2px; }
     .tfbtn { min-width: 29px; padding-inline: 5px; font-size: 11px; }
     .tfbar-label { display: none; }
-    #tfMoreMenu { position: fixed; top: auto; right: 8px; bottom: 12px; width: min(300px, calc(100vw - 16px)); max-height: min(68vh, 440px); }
+    #tfMoreMenu { width: min(300px, calc(100vw - 16px)); max-height: min(68vh, 440px); }
     #replayBar { left: 8px; right: 8px; bottom: 10px; transform: none; max-width: none; gap: 4px; padding: 5px; flex-wrap: wrap; justify-content: center; }
     #replayBar .rpohlc { flex: 1 1 150px; min-width: 0; text-align: center; }
   }
@@ -4585,6 +4585,7 @@ function renderTfBar() {
     const opening = !menu.classList.contains('open');
     menu.classList.toggle('open', opening);
     trigger.setAttribute('aria-expanded', String(opening));
+    if (opening) positionTfMenu(menu, trigger);
   });
   wrap.appendChild(trigger);
   wrap.appendChild(menu);
@@ -4596,6 +4597,20 @@ function closeTfMoreMenu() {
   const trigger = $('#tfMoreBtn');
   if (menu) menu.classList.remove('open');
   if (trigger) trigger.setAttribute('aria-expanded', 'false');
+}
+
+function positionTfMenu(menu, anchor) {
+  const rect = anchor.getBoundingClientRect();
+  const width = menu.offsetWidth || 72;
+  const height = menu.offsetHeight || 0;
+  const maxLeft = Math.max(4, window.innerWidth - width - 4);
+  const maxTop = Math.max(4, window.innerHeight - height - 4);
+  const left = Math.min(Math.max(4, rect.right - width), maxLeft);
+  const below = rect.bottom + 7;
+  const above = rect.top - height - 7;
+  const top = below + height <= window.innerHeight - 4 ? below : above >= 4 ? above : maxTop;
+  menu.style.left = `${left}px`;
+  menu.style.top = `${top}px`;
 }
 
 function applyCustomTf(parsed) {
